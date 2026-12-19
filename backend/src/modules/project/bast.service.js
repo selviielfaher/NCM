@@ -1,0 +1,159 @@
+const BastDocument = require('./bastDocument.model')
+const Project = require('./project.model')
+const { assertProjectAccessible } = require('./project.service')
+const auditLogService = require('../core/auditLog.service')
+const docNumberGenerator = require('../../utils/docNumberGenerator')
+const { runInTransaction } = require('../../utils/transactionHelper')
+const ApiError = require('../../utils/apiError')
+
+const listBast = async (projectId, actor) => {
+  await assertProjectAccessible(projectId, actor)
+
+  return BastDocument.find({ projectId, isDeleted: false })
+    .populate('createdBy', 'name email')
+    .sort({ createdAt: -1 })
+    .lean()
+}
+
+const createBast = async (projectId, payload, actor, context = {}) => {
+  await assertProjectAccessible(projectId, actor)
+
+  const bastNumber = await docNumberGenerator.generate('BAST', 'project')
+
+  const created = await BastDocument.create({
+    bastNumber,
+    projectId,
+    isFinal: payload.isFinal !== undefined ? payload.isFinal : true,
+    handoverDate: payload.handoverDate ? new Date(payload.handoverDate) : new Date(),
+    clientRepresentativeName: payload.clientRepresentativeName,
+    clientRepresentativeRole: payload.clientRepresentativeRole || '',
+    summary: payload.summary || '',
+    punchListNotes: payload.punchListNotes || '',
+    warrantyMonths: payload.warrantyMonths ?? 12,
+    status: 'draft',
+    createdBy: actor.id,
+  })
+
+  await auditLogService.record({
+    userId: actor.id,
+    action: 'CREATE',
+    module: 'project',
+    entityType: 'BastDocument',
+    entityId: created._id,
+    after: { bastNumber: created.bastNumber, isFinal: created.isFinal },
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+  })
+
+  return created.toObject()
+}
+
+const updateBast = async (projectId, id, payload, actor, context = {}) => {
+  await assertProjectAccessible(projectId, actor)
+
+  const bast = await BastDocument.findOne({ _id: id, projectId, isDeleted: false })
+  if (!bast)
+    throw new ApiError(404, 'Dokumen BAST tidak ditemukan')
+
+  if (bast.status !== 'draft')
+    throw new ApiError(400, 'Dokumen BAST hanya dapat diedit selama masih berstatus draft')
+
+  const fields = [
+    'isFinal',
+    'handoverDate',
+    'clientRepresentativeName',
+    'clientRepresentativeRole',
+    'summary',
+    'punchListNotes',
+    'warrantyMonths',
+  ]
+  for (const field of fields) {
+    if (payload[field] !== undefined)
+      bast[field] = payload[field]
+  }
+
+  await bast.save()
+
+  await auditLogService.record({
+    userId: actor.id,
+    action: 'UPDATE',
+    module: 'project',
+    entityType: 'BastDocument',
+    entityId: bast._id,
+    after: { bastNumber: bast.bastNumber },
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+  })
+
+  return bast.toObject()
+}
+
+const signBast = async (projectId, id, { signedFileUrl }, actor, context = {}) => {
+  await assertProjectAccessible(projectId, actor)
+
+  const updated = await runInTransaction(async session => {
+    const opts = session ? { session } : {}
+    const bast = await BastDocument.findOne({ _id: id, projectId, isDeleted: false }, null, opts)
+    if (!bast)
+      throw new ApiError(404, 'Dokumen BAST tidak ditemukan')
+
+    bast.status = 'signed'
+    bast.signedFileUrl = signedFileUrl
+    bast.signedAt = new Date()
+    await bast.save(opts)
+
+    if (bast.isFinal) {
+      const handover = new Date(bast.handoverDate || new Date())
+      const warrantyEnd = new Date(handover)
+      warrantyEnd.setMonth(warrantyEnd.getMonth() + (Number(bast.warrantyMonths) || 0))
+
+      await Project.updateOne(
+        { _id: projectId, isDeleted: false },
+        { $set: { warrantyEndDate: warrantyEnd } },
+        opts,
+      )
+    }
+
+    return bast.toObject()
+  })
+
+  await auditLogService.record({
+    userId: actor.id,
+    action: 'APPROVE',
+    module: 'project',
+    entityType: 'BastDocument',
+    entityId: updated._id,
+    after: { bastNumber: updated.bastNumber, status: 'signed', signedFileUrl },
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+  })
+
+  return updated
+}
+
+const getBastForPdf = async (projectId, id, actor) => {
+  await assertProjectAccessible(projectId, actor)
+
+  const bast = await BastDocument.findOne({ _id: id, projectId, isDeleted: false })
+    .populate({
+      path: 'projectId',
+      populate: [
+        { path: 'clientId', select: 'companyName billingAddress siteAddress city' },
+        { path: 'pmId', select: 'name email' },
+      ],
+    })
+    .lean()
+
+  if (!bast)
+    throw new ApiError(404, 'Dokumen BAST tidak ditemukan')
+
+  return bast
+}
+
+module.exports = {
+  listBast,
+  createBast,
+  updateBast,
+  signBast,
+  getBastForPdf,
+}

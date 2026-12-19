@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NCM — NIRTARA Company Management</title>
+  <link rel="stylesheet" type="text/css" href="/loader.css" />
+</head>
+
+<body>
+  <div id="app">
+    <div id="loading-bg">
+      <div class="loading-wrapper">
+        <div class="loading">
+          <div class="effect-1 effects"></div>
+          <div class="effect-2 effects"></div>
+          <div class="effect-3 effects"></div>
+        </div>
+        <div class="loading-logo">
+          <!-- NCM N-Node Logo -->
+          <svg width="38" height="38" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <line x1="7" y1="10.5" x2="7" y2="21.4" stroke="var(--initial-loader-color)" stroke-width="2.8" stroke-linecap="round" />
+            <line x1="9.2" y1="9.2" x2="22.8" y2="22.8" stroke="var(--initial-loader-color)" stroke-width="3" stroke-linecap="round" />
+            <line x1="25" y1="10.6" x2="25" y2="21.5" stroke="var(--initial-loader-color)" stroke-width="2.8" stroke-linecap="round" />
+            <circle cx="7" cy="7" r="4.6" fill="var(--initial-loader-color)" />
+            <circle cx="25" cy="25" r="4.6" fill="var(--initial-loader-color)" />
+            <circle cx="7" cy="25" r="3.4" fill="none" stroke="var(--initial-loader-color)" stroke-width="2.2" />
+            <circle cx="25" cy="7" r="3.4" fill="none" stroke="var(--initial-loader-color)" stroke-width="2.2" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+  <script>
+    const loaderColor = localStorage.getItem('vuexy-initial-loader-bg') || '#FFFFFF'
+    const primaryColor = localStorage.getItem('vuexy-initial-loader-color') || '#7367F0'
+
+    if (loaderColor)
+      document.documentElement.style.setProperty('--initial-loader-bg', loaderColor)
+    if (loaderColor)
+      document.documentElement.style.setProperty('--initial-loader-bg', loaderColor)
+
+    if (primaryColor)
+      document.documentElement.style.setProperty('--initial-loader-color', primaryColor)
+    </script>
+  </body>
+</html>

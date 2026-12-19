@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Env files
+.env
+.env.local
+.env.production
+.env.*.local
+
+# Build & logs
+dist/
+logs/
+*.log
+
+# Uploads
+backend/uploads/
+
+# OS & Editor
+.DS_Store
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
