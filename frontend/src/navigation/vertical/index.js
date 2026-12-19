@@ -10,6 +10,12 @@ export default [
     icon: { icon: 'tabler-calendar-event' },
   },
   {
+    title: 'Work Report',
+    to: { path: '/hris/reports' },
+    icon: { icon: 'tabler-clipboard-text' },
+    permission: 'hris:report:read',
+  },
+  {
     title: 'Sales & Marketing',
     icon: { icon: 'tabler-briefcase' },
     children: [
@@ -206,64 +212,76 @@ export default [
     icon: { icon: 'tabler-users-group' },
     children: [
       {
-        title: 'Check-In / Out',
-        to: { path: '/hris/attendances/clock' },
-        icon: { icon: 'tabler-map-pin-check' },
-        permission: 'hris:attendance:create',
-      },
-      {
-        title: 'Riwayat Absensi',
-        to: { path: '/hris/attendances' },
+        title: 'Kehadiran & Cuti',
         icon: { icon: 'tabler-calendar-check' },
-        permission: 'hris:attendance:read',
+        children: [
+          {
+            title: 'Check-In / Out',
+            to: { path: '/hris/attendances/clock' },
+            icon: { icon: 'tabler-map-pin-check' },
+            permission: 'hris:attendance:create',
+          },
+          {
+            title: 'Riwayat Absensi',
+            to: { path: '/hris/attendances' },
+            icon: { icon: 'tabler-history' },
+            permission: 'hris:attendance:read',
+          },
+          {
+            title: 'Cuti & Izin',
+            to: { path: '/hris/leaves' },
+            icon: { icon: 'tabler-beach' },
+            permission: 'hris:leave:read',
+          },
+        ],
       },
       {
-        title: 'Cuti & Izin',
-        to: { path: '/hris/leaves' },
-        icon: { icon: 'tabler-beach' },
-        permission: 'hris:leave:read',
-      },
-      {
-        title: 'Work Report',
-        to: { path: '/hris/reports' },
-        icon: { icon: 'tabler-clipboard-text' },
-        permission: 'hris:report:read',
-      },
-      {
-        title: 'KPI Tracking',
-        to: { path: '/hris/kpi' },
+        title: 'Kinerja (KPI)',
         icon: { icon: 'tabler-target-arrow' },
-        permission: 'hris:kpi:read',
+        children: [
+          {
+            title: 'KPI Tracking',
+            to: { path: '/hris/kpi' },
+            icon: { icon: 'tabler-list-check' },
+            permission: 'hris:kpi:read',
+          },
+          {
+            title: 'Dashboard KPI',
+            to: { path: '/hris/kpi/dashboard' },
+            icon: { icon: 'tabler-chart-dots' },
+            permission: 'hris:kpi:read_all',
+          },
+        ],
       },
       {
-        title: 'Dashboard KPI',
-        to: { path: '/hris/kpi/dashboard' },
-        icon: { icon: 'tabler-chart-dots' },
-        permission: 'hris:kpi:read_all',
-      },
-      {
-        title: 'Master Karyawan',
-        to: { path: '/hris/employees' },
-        icon: { icon: 'tabler-id-badge-2' },
-        permission: 'hris:employee:read',
-      },
-      {
-        title: 'Penggajian (Payroll)',
-        to: { path: '/hris/payrolls' },
+        title: 'Karyawan & Payroll',
         icon: { icon: 'tabler-cash-banknote' },
-        permission: 'hris:payroll:read',
-      },
-      {
-        title: 'Pengaturan BPJS',
-        to: { path: '/hris/bpjs-config' },
-        icon: { icon: 'tabler-heart-handshake' },
-        permission: 'hris:payroll:read',
-      },
-      {
-        title: 'Slip Gaji Saya',
-        to: { path: '/hris/my-payslips' },
-        icon: { icon: 'tabler-file-certificate' },
-        permission: 'hris:attendance:create',
+        children: [
+          {
+            title: 'Master Karyawan',
+            to: { path: '/hris/employees' },
+            icon: { icon: 'tabler-id-badge-2' },
+            permission: 'hris:employee:read',
+          },
+          {
+            title: 'Penggajian (Payroll)',
+            to: { path: '/hris/payrolls' },
+            icon: { icon: 'tabler-receipt-2' },
+            permission: 'hris:payroll:read',
+          },
+          {
+            title: 'Pengaturan BPJS',
+            to: { path: '/hris/bpjs-config' },
+            icon: { icon: 'tabler-heart-handshake' },
+            permission: 'hris:payroll:read',
+          },
+          {
+            title: 'Slip Gaji Saya',
+            to: { path: '/hris/my-payslips' },
+            icon: { icon: 'tabler-file-certificate' },
+            permission: 'hris:attendance:create',
+          },
+        ],
       },
     ],
   },

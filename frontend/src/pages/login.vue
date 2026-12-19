@@ -1,10 +1,8 @@
 <script setup>
 import { VForm } from 'vuetify/components/VForm'
 import { useGenerateImageVariant } from '@core/composable/useGenerateImageVariant'
-import authV2LoginIllustrationBorderedDark from '@images/pages/auth-v2-login-illustration-bordered-dark.png'
-import authV2LoginIllustrationBorderedLight from '@images/pages/auth-v2-login-illustration-bordered-light.png'
-import authV2LoginIllustrationDark from '@images/pages/auth-v2-login-illustration-dark.png'
-import authV2LoginIllustrationLight from '@images/pages/auth-v2-login-illustration-light.png'
+import ncmLogin3dDark from '@images/pages/ncm-login-3d-dark.jpg'
+import ncmLogin3dLight from '@images/pages/ncm-login-3d-light.jpg'
 import authV2MaskDark from '@images/pages/misc-mask-dark.png'
 import authV2MaskLight from '@images/pages/misc-mask-light.png'
 import { VNodeRenderer } from '@layouts/components/VNodeRenderer'
@@ -20,10 +18,10 @@ definePage({
 })
 
 const authThemeImg = useGenerateImageVariant(
-  authV2LoginIllustrationLight,
-  authV2LoginIllustrationDark,
-  authV2LoginIllustrationBorderedLight,
-  authV2LoginIllustrationBorderedDark,
+  ncmLogin3dLight,
+  ncmLogin3dDark,
+  ncmLogin3dLight,
+  ncmLogin3dDark,
   true,
 )
 const authThemeMask = useGenerateImageVariant(authV2MaskLight, authV2MaskDark)
@@ -85,13 +83,13 @@ const onSubmit = () => {
     >
       <div class="position-relative bg-background w-100 me-0">
         <div
-          class="d-flex align-center justify-center w-100 h-100"
-          style="padding-inline: 6.25rem;"
+          class="d-flex align-center justify-center w-100 h-100 overflow-hidden"
+          style="padding-inline: 2rem;"
         >
           <VImg
-            max-width="613"
+            max-width="860"
             :src="authThemeImg"
-            class="auth-illustration mt-16 mb-2"
+            class="auth-illustration ncm-login-3d-img mt-8 mb-2"
           />
         </div>
 
@@ -184,4 +182,10 @@ const onSubmit = () => {
 
 <style lang="scss">
 @use "@core/scss/template/pages/page-auth";
+
+.ncm-login-3d-img {
+  transform: scale(1.12);
+  mask-image: radial-gradient(ellipse 68% 66% at 50% 52%, #000 50%, transparent 90%);
+  -webkit-mask-image: radial-gradient(ellipse 68% 66% at 50% 52%, #000 50%, transparent 90%);
+}
 </style>

@@ -40,19 +40,21 @@ const openEdit = item => {
   editDialog.value = true
 }
 
-const submitEdit = async () => {
+const submitEdit = async newStatus => {
   if (!editForm.achievements.trim()) return
   actionLoading.value = true
   try {
-    await hrisService.updateReport(selectedReport.value._id, {
+    const payload = {
       achievements: editForm.achievements.trim(),
       tasksCompleted: editForm.tasksText.split('\n').map(s => s.trim()).filter(Boolean),
       blockers: editForm.blockers.trim(),
       nextPlan: editForm.nextPlan.trim(),
-    })
+    }
+    if (newStatus) payload.status = newStatus
+    await hrisService.updateReport(selectedReport.value._id, payload)
     editDialog.value = false
     snackbar.color = 'success'
-    snackbar.text = 'Work report berhasil diperbarui'
+    snackbar.text = newStatus === 'submitted' ? 'Work report berhasil dikirim' : 'Work report berhasil diperbarui'
     snackbar.show = true
     await loadReports()
   } catch (err) {
@@ -201,8 +203,12 @@ onMounted(loadReports)
           </template>
 
           <template #item.status="{ item }">
-            <VChip :color="item.status === 'reviewed' ? 'success' : 'warning'" size="small" variant="tonal">
-              {{ item.status }}
+            <VChip
+              :color="item.status === 'reviewed' ? 'success' : item.status === 'draft' ? 'secondary' : 'warning'"
+              size="small"
+              variant="tonal"
+            >
+              {{ item.status === 'reviewed' ? 'Direview' : item.status === 'draft' ? 'Draft' : 'Menunggu Review' }}
             </VChip>
             <div v-if="item.rating" class="text-caption text-warning mt-1">
               ★ {{ item.rating }} / 5
@@ -311,7 +317,22 @@ onMounted(loadReports)
         <VCardActions>
           <VSpacer />
           <VBtn variant="text" @click="editDialog = false">Batal</VBtn>
-          <VBtn color="primary" :loading="actionLoading" @click="submitEdit">Simpan</VBtn>
+          <VBtn
+            v-if="selectedReport.status === 'draft'"
+            color="secondary"
+            variant="tonal"
+            :loading="actionLoading"
+            @click="submitEdit('draft')"
+          >
+            Simpan Draft
+          </VBtn>
+          <VBtn
+            color="primary"
+            :loading="actionLoading"
+            @click="submitEdit(selectedReport.status === 'draft' ? 'submitted' : undefined)"
+          >
+            {{ selectedReport.status === 'draft' ? 'Kirim Work Report' : 'Simpan' }}
+          </VBtn>
         </VCardActions>
       </VCard>
     </VDialog>

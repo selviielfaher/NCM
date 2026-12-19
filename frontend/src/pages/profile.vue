@@ -1,5 +1,6 @@
 <script setup>
-import profileBanner from '@images/pages/user-profile-header-bg.png'
+import profileBanner from '@images/pages/ncm-profile-iot-banner.jpg'
+import nirtaraLogo from '@images/nirtara-logo.png'
 import { useAuthStore } from '@/stores/auth'
 import coreService from '@/services/core.service'
 import { API_BASE_URL } from '@/utils/api'
@@ -222,12 +223,21 @@ onMounted(loadProfile)
 
     <!-- Header Banner & Avatar Card (Adapted from Vuexy UserProfileHeader) -->
     <VCard class="mb-5">
-      <VImg
-        :src="profileBanner"
-        min-height="120"
-        max-height="185"
-        cover
-      />
+      <div class="position-relative">
+        <VImg
+          :src="profileBanner"
+          min-height="150"
+          max-height="210"
+          cover
+        />
+        <div class="profile-brand-badge">
+          <img
+            :src="nirtaraLogo"
+            alt="NIRTARA"
+            class="profile-brand-logo"
+          >
+        </div>
+      </div>
 
       <VCardText class="d-flex align-bottom flex-sm-row flex-column justify-center gap-x-6 pb-5">
         <div class="d-flex h-0 position-relative mx-auto mx-sm-0">
@@ -878,5 +888,20 @@ onMounted(loadProfile)
   inset-block-end: -0.75rem;
   inset-inline-end: -0.5rem;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.profile-brand-badge {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  padding: 18px 24px 48px 84px;
+  background: radial-gradient(ellipse at top right, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.65) 45%, rgba(255, 255, 255, 0) 78%);
+  pointer-events: none;
+}
+
+.profile-brand-logo {
+  display: block;
+  height: 46px;
+  width: auto;
 }
 </style>

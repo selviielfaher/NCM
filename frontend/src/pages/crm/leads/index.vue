@@ -435,8 +435,8 @@ onMounted(loadLeads)
               v-for="st in STAGES"
               :key="st.key"
               size="small"
-              :color="st.color"
-              variant="tonal"
+              color="secondary"
+              variant="outlined"
               class="cursor-pointer"
               @click="scrollToStage(st.key)"
             >
