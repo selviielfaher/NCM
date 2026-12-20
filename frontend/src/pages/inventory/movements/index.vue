@@ -14,6 +14,7 @@ definePage({
   },
 })
 
+const router = useRouter()
 const authStore = useAuthStore()
 const inventoryStore = useInventoryStore()
 const projectStore = useProjectStore()
@@ -24,6 +25,9 @@ const page = ref(1)
 const itemsPerPage = ref(20)
 
 const returnDialog = ref(false)
+const grnShortcutDialog = ref(false)
+const pendingGrnPos = ref([])
+const loadingPendingPos = ref(false)
 const submitting = ref(false)
 const returnForm = ref({
   warehouseId: null,
@@ -228,6 +232,24 @@ const submitSignedDo = async () => {
   }
 }
 
+const openGrnShortcutDialog = async () => {
+  grnShortcutDialog.value = true
+  loadingPendingPos.value = true
+  try {
+    const res = await inventoryService.getPurchaseOrders({ limit: 100 })
+    pendingGrnPos.value = (res.data || []).filter(po => ['approved', 'partially_received'].includes(po.status))
+  } catch {
+    pendingGrnPos.value = []
+  } finally {
+    loadingPendingPos.value = false
+  }
+}
+
+const goToPoGrn = poId => {
+  grnShortcutDialog.value = false
+  router.push(`/inventory/purchase-orders/${poId}?openGrn=1`)
+}
+
 onMounted(loadMovements)
 </script>
 
@@ -281,6 +303,16 @@ onMounted(loadMovements)
         </div>
 
         <div class="d-flex flex-wrap gap-2">
+          <VBtn
+            v-if="authStore.can('inventory:movement:create')"
+            color="success"
+            variant="tonal"
+            prepend-icon="tabler-package-import"
+            @click="openGrnShortcutDialog"
+          >
+            Terima Barang (GRN)
+          </VBtn>
+
           <VBtn
             v-if="authStore.can('inventory:movement:create')"
             color="primary"
@@ -467,6 +499,46 @@ onMounted(loadMovements)
         </template>
       </VDataTableServer>
     </VCard>
+
+    <!-- Dialog Shortcut Terima Barang (GRN) -->
+    <VDialog
+      v-model="grnShortcutDialog"
+      max-width="560"
+    >
+      <VCard title="Terima Barang dari Purchase Order (GRN)">
+        <VCardText>
+          <VProgressLinear v-if="loadingPendingPos" indeterminate color="success" class="mb-3" />
+          <div v-else-if="!pendingGrnPos.length" class="text-body-2 text-medium-emphasis py-4 text-center">
+            Tidak ada Purchase Order berstatus <strong>Approved</strong> atau <strong>Partially Received</strong> yang menunggu penerimaan barang.
+          </div>
+          <div v-else class="d-flex flex-column gap-2">
+            <div
+              v-for="po in pendingGrnPos"
+              :key="po._id"
+              class="d-flex flex-wrap align-center justify-space-between gap-2 pa-3 rounded border"
+            >
+              <div>
+                <div class="font-weight-semibold text-primary">{{ po.poNumber }}</div>
+                <div class="text-caption text-medium-emphasis">
+                  {{ po.supplierId?.name || '-' }} • Gudang: {{ po.warehouseId?.code || '-' }} • Status: {{ po.status }}
+                </div>
+              </div>
+              <VBtn
+                size="small"
+                color="success"
+                prepend-icon="tabler-package-import"
+                @click="goToPoGrn(po._id)"
+              >
+                Proses GRN
+              </VBtn>
+            </div>
+          </div>
+        </VCardText>
+        <VCardActions class="justify-end pa-4">
+          <VBtn variant="tonal" color="secondary" @click="grnShortcutDialog = false">Tutup</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
 
     <!-- Dialog Upload DO Bertanda Tangan -->
     <VDialog

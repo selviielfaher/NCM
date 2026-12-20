@@ -166,7 +166,17 @@ const printLastGrnLabels = async (format = 'a4_grid') => {
   }
 }
 
-onMounted(loadDetail)
+onMounted(async () => {
+  await loadDetail()
+  if (
+    route.query.openGrn === '1'
+    && po.value
+    && ['approved', 'partially_received'].includes(po.value.status)
+    && authStore.can('inventory:movement:create')
+  ) {
+    openGrnDialog()
+  }
+})
 </script>
 
 <template>
