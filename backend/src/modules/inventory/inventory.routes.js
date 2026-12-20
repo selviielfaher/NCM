@@ -19,6 +19,7 @@ const {
   transferSchema,
   replaceSerialSchema,
   labelsBatchSchema,
+  signedDoSchema,
 } = require('./inventory.validation')
 const validate = require('../../middlewares/validate.middleware')
 const { verifyToken } = require('../../middlewares/auth.middleware')
@@ -63,6 +64,7 @@ router.post('/movements/stock-out', requirePermission('inventory:movement:create
 router.post('/movements/return', requirePermission('inventory:movement:create'), validate(returnProjectSchema), ctrl.processReturn)
 router.post('/movements/adjustment', requirePermission('inventory:movement:adjust'), validate(adjustmentSchema), ctrl.processAdjustment)
 router.post('/movements/transfer', requirePermission('inventory:movement:create'), validate(transferSchema), ctrl.processTransfer)
+router.patch('/movements/:id/signed-do', requirePermission('inventory:movement:create'), validate(idParamSchema, 'params'), validate(signedDoSchema), ctrl.uploadSignedDeliveryOrder)
 
 // Serials, RMA & QR Labels
 router.get('/serials', requirePermission('inventory:serial:read'), ctrl.listSerials)

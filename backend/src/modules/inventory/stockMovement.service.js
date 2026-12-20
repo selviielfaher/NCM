@@ -713,6 +713,32 @@ const listMovements = async (query, actor) => {
   }
 }
 
+const uploadSignedDeliveryOrder = async (id, { signedDeliveryOrderUrl, receivedBy = '', deliveredAt }, actor, context = {}) => {
+  const movement = await StockMovement.findById(id)
+  if (!movement)
+    throw new ApiError(404, 'Transaksi mutasi stok tidak ditemukan')
+  if (movement.movementType !== 'out_project')
+    throw new ApiError(400, 'Upload DO bertanda tangan hanya berlaku untuk mutasi Pengeluaran Proyek (out_project)')
+
+  movement.signedDeliveryOrderUrl = signedDeliveryOrderUrl
+  movement.receivedBy = receivedBy
+  movement.deliveredAt = deliveredAt ? new Date(deliveredAt) : new Date()
+  await movement.save()
+
+  await auditLogService.record({
+    userId: actor.id,
+    action: 'UPDATE',
+    module: 'inventory',
+    entityType: 'StockMovementSignedDO',
+    entityId: movement._id,
+    after: { movementNumber: movement.movementNumber, signedDeliveryOrderUrl, receivedBy },
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+  })
+
+  return sanitizeMovement(movement, canReadCost(actor))
+}
+
 module.exports = {
   processGrn,
   processStockOut,
@@ -720,4 +746,5 @@ module.exports = {
   processAdjustment,
   processTransfer,
   listMovements,
+  uploadSignedDeliveryOrder,
 }

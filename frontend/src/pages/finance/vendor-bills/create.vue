@@ -80,10 +80,11 @@ watch(() => form.purchaseOrderId, poId => {
   if (!po) return
   if (po.supplierId?._id || po.supplierId) form.supplierId = po.supplierId._id || po.supplierId
   if (po.projectId?._id || po.projectId) form.projectId = po.projectId._id || po.projectId
+  if (po.taxPercent !== undefined) form.taxPercent = Number(po.taxPercent)
   if (Array.isArray(po.items) && po.items.length) {
     form.items = po.items.map(it => ({
       description: it.itemId?.name || it.description || 'Barang PO',
-      qty: Number(it.qty || 1),
+      qty: Number(it.qtyOrdered || it.qty || 1),
       unitCost: Number(it.unitCost || 0),
     }))
   }

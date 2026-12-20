@@ -523,19 +523,102 @@ const submitReviewWr = async () => {
 // ---- BAST (Create + Edit Draft + PDF + Sign) ----
 const bastDialog = ref(false)
 const bastEditId = ref(null)
-const bastForm = ref({ isFinal: true, clientRepresentativeName: '', clientRepresentativeRole: '', summary: '', punchListNotes: '', warrantyMonths: 12 })
+const bastForm = ref({ isFinal: true, clientRepresentativeName: '', clientRepresentativeRole: '', summary: '', punchListNotes: '', warrantyMonths: 12, supportingDocs: [] })
+const bastSupportingPool = ref({ clientPoNumber: '', clientPoUrl: null, deliveryOrders: [] })
+const supportingDocDraft = ref({ docType: 'test_commissioning', title: '', fileUrl: '' })
+const uploadingSupportingDoc = ref(false)
 const signDialog = ref(false)
 const signingBast = ref(null)
 const signedFileUrl = ref('')
 const uploadingBast = ref(false)
 
-const openCreateBast = () => {
-  bastEditId.value = null
-  bastForm.value = { isFinal: true, clientRepresentativeName: '', clientRepresentativeRole: '', summary: '', punchListNotes: '', warrantyMonths: 12 }
-  bastDialog.value = true
+const supportingDocTypeLabel = t => ({
+  spk_po: 'Copy SPK / PO',
+  delivery_order: 'Delivery Order (DO)',
+  test_commissioning: 'Test & Commissioning',
+  other: 'Dokumen Lainnya',
+}[t] || t)
+
+const loadBastSupportingPool = async () => {
+  if (!authStore.can('project:bast:read')) return
+  try {
+    const res = await projectService.getBastSupportingPool(projectId.value)
+    bastSupportingPool.value = res.data || bastSupportingPool.value
+  } catch {
+    // ignore
+  }
 }
 
-const openEditBast = b => {
+const attachPoolDocToBast = (docType, title, fileUrl) => {
+  if (!fileUrl) return
+  if (bastForm.value.supportingDocs.some(d => d.fileUrl === fileUrl)) {
+    showToast('Dokumen tersebut sudah dilampirkan', 'info')
+    return
+  }
+  bastForm.value.supportingDocs.push({ docType, title, fileUrl })
+}
+
+const handleSupportingDocUpload = async event => {
+  const file = event.target?.files?.[0]
+  if (!file) return
+  uploadingSupportingDoc.value = true
+  try {
+    const res = await coreService.uploadFile(file, 'project')
+    const url = res.data?.url || ''
+    if (url) {
+      const title = supportingDocDraft.value.title.trim() || supportingDocTypeLabel(supportingDocDraft.value.docType)
+      bastForm.value.supportingDocs.push({
+        docType: supportingDocDraft.value.docType,
+        title,
+        fileUrl: url,
+      })
+      supportingDocDraft.value.title = ''
+      showToast('Dokumen pendukung berhasil dilampirkan')
+    }
+  } catch (err) {
+    showToast(getErrorMessage(err, 'Gagal mengunggah dokumen pendukung'), 'error')
+  } finally {
+    uploadingSupportingDoc.value = false
+  }
+}
+
+const removeSupportingDoc = idx => {
+  bastForm.value.supportingDocs.splice(idx, 1)
+}
+
+const autoAttachPoolDocs = () => {
+  if (bastSupportingPool.value.clientPoUrl) {
+    const existsPo = bastForm.value.supportingDocs.some(d => d.fileUrl === bastSupportingPool.value.clientPoUrl)
+    if (!existsPo) {
+      bastForm.value.supportingDocs.push({
+        docType: 'spk_po',
+        title: `Copy PO/SPK (${bastSupportingPool.value.clientPoNumber || 'Klien'})`,
+        fileUrl: bastSupportingPool.value.clientPoUrl,
+      })
+    }
+  }
+  for (const doItem of (bastSupportingPool.value.deliveryOrders || [])) {
+    if (!doItem.signedDeliveryOrderUrl) continue
+    const existsDo = bastForm.value.supportingDocs.some(d => d.fileUrl === doItem.signedDeliveryOrderUrl)
+    if (!existsDo) {
+      bastForm.value.supportingDocs.push({
+        docType: 'delivery_order',
+        title: `DO ${doItem.movementNumber}${doItem.receivedBy ? ` (${doItem.receivedBy})` : ''}`,
+        fileUrl: doItem.signedDeliveryOrderUrl,
+      })
+    }
+  }
+}
+
+const openCreateBast = async () => {
+  bastEditId.value = null
+  bastForm.value = { isFinal: true, clientRepresentativeName: '', clientRepresentativeRole: '', summary: '', punchListNotes: '', warrantyMonths: 12, supportingDocs: [] }
+  bastDialog.value = true
+  await loadBastSupportingPool()
+  autoAttachPoolDocs()
+}
+
+const openEditBast = async b => {
   bastEditId.value = b._id
   bastForm.value = {
     isFinal: Boolean(b.isFinal),
@@ -544,8 +627,10 @@ const openEditBast = b => {
     summary: b.summary || '',
     punchListNotes: b.punchListNotes || '',
     warrantyMonths: b.warrantyMonths ?? 12,
+    supportingDocs: Array.isArray(b.supportingDocs) ? b.supportingDocs.map(d => ({ ...d })) : [],
   }
   bastDialog.value = true
+  await loadBastSupportingPool()
 }
 
 const submitBast = async () => {
@@ -1449,7 +1534,20 @@ onMounted(loadAll)
                   :key="b._id"
                 >
                   <td class="font-weight-medium">
-                    {{ b.bastNumber }}
+                    <div>{{ b.bastNumber }}</div>
+                    <div v-if="b.supportingDocs?.length" class="d-flex flex-wrap gap-1 mt-1">
+                      <VChip
+                        v-for="(doc, i) in b.supportingDocs"
+                        :key="i"
+                        size="x-small"
+                        color="info"
+                        variant="tonal"
+                        :href="resolveFileUrl(doc.fileUrl)"
+                        target="_blank"
+                      >
+                        {{ doc.title }}
+                      </VChip>
+                    </div>
                   </td>
                   <td>{{ b.isFinal ? 'Final' : 'Parsial' }}</td>
                   <td>{{ b.clientRepresentativeName }} ({{ b.clientRepresentativeRole || '-' }})</td>
@@ -2305,6 +2403,104 @@ onMounted(loadAll)
             v-model="bastForm.punchListNotes"
             label="Catatan / Punch List (Opsional)"
           />
+
+          <VDivider class="my-2" />
+          <div class="text-subtitle-2">Dokumen Pendukung BAST (Copy SPK/PO, DO, Test Commissioning)</div>
+
+          <div
+            v-if="bastSupportingPool.clientPoUrl || bastSupportingPool.deliveryOrders?.some(d => d.signedDeliveryOrderUrl)"
+            class="d-flex flex-wrap gap-2"
+          >
+            <VBtn
+              v-if="bastSupportingPool.clientPoUrl"
+              size="x-small"
+              color="info"
+              variant="tonal"
+              prepend-icon="tabler-paperclip"
+              @click="attachPoolDocToBast('spk_po', `Copy PO/SPK (${bastSupportingPool.clientPoNumber || 'Klien'})`, bastSupportingPool.clientPoUrl)"
+            >
+              Lampirkan Copy PO/SPK
+            </VBtn>
+            <VBtn
+              v-for="doItem in bastSupportingPool.deliveryOrders.filter(d => d.signedDeliveryOrderUrl)"
+              :key="doItem._id"
+              size="x-small"
+              color="success"
+              variant="tonal"
+              prepend-icon="tabler-paperclip"
+              @click="attachPoolDocToBast('delivery_order', `DO ${doItem.movementNumber}`, doItem.signedDeliveryOrderUrl)"
+            >
+              Lampirkan DO {{ doItem.movementNumber }}
+            </VBtn>
+          </div>
+
+          <VRow align="center" class="mt-1">
+            <VCol cols="12" sm="5">
+              <AppSelect
+                v-model="supportingDocDraft.docType"
+                density="compact"
+                label="Jenis Dokumen"
+                :items="[
+                  { title: 'Test & Commissioning', value: 'test_commissioning' },
+                  { title: 'Copy SPK / PO', value: 'spk_po' },
+                  { title: 'Delivery Order (DO)', value: 'delivery_order' },
+                  { title: 'Dokumen Lainnya', value: 'other' },
+                ]"
+              />
+            </VCol>
+            <VCol cols="12" sm="7">
+              <AppTextField
+                v-model="supportingDocDraft.title"
+                density="compact"
+                label="Judul Lampiran (Opsional)"
+                placeholder="Contoh: Form Test Commissioning"
+              />
+            </VCol>
+            <VCol cols="12">
+              <VAlert
+                v-if="supportingDocDraft.docType === 'delivery_order' && !bastSupportingPool.deliveryOrders?.some(d => d.signedDeliveryOrderUrl)"
+                type="warning"
+                variant="tonal"
+                density="compact"
+                class="mb-2"
+              >
+                Belum ada DO bertanda tangan yang di-upload di modul Inventory untuk proyek ini. Anda dapat mengunggahnya langsung di bawah.
+              </VAlert>
+              <VAlert
+                v-else-if="supportingDocDraft.docType === 'spk_po' && !bastSupportingPool.clientPoUrl"
+                type="warning"
+                variant="tonal"
+                density="compact"
+                class="mb-2"
+              >
+                Belum ada file Copy SPK / PO yang di-upload di modul Sales (Lead / Quotation) maupun Proyek ini. Anda dapat mengunggahnya langsung di bawah.
+              </VAlert>
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                @change="handleSupportingDocUpload"
+              >
+              <span v-if="uploadingSupportingDoc" class="text-caption text-primary ms-2">Mengunggah...</span>
+            </VCol>
+          </VRow>
+
+          <div v-if="bastForm.supportingDocs.length" class="d-flex flex-column gap-1">
+            <div
+              v-for="(doc, idx) in bastForm.supportingDocs"
+              :key="idx"
+              class="d-flex align-center justify-space-between pa-2 rounded border"
+            >
+              <div class="text-caption">
+                <VChip size="x-small" color="primary" variant="tonal" class="me-2">
+                  {{ supportingDocTypeLabel(doc.docType) }}
+                </VChip>
+                <a :href="resolveFileUrl(doc.fileUrl)" target="_blank" class="font-weight-medium">{{ doc.title }}</a>
+              </div>
+              <VBtn icon size="x-small" variant="text" color="error" @click="removeSupportingDoc(idx)">
+                <VIcon icon="tabler-x" />
+              </VBtn>
+            </div>
+          </div>
         </VCardText>
         <VCardActions class="justify-end pa-4">
           <VBtn

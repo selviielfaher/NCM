@@ -97,6 +97,9 @@ export const projectService = {
   },
 
   // BAST
+  getBastSupportingPool(projectId) {
+    return api.get(`/project/projects/${projectId}/bast-supporting-pool`).then(res => res.data)
+  },
   getBast(projectId) {
     return api.get(`/project/projects/${projectId}/bast`).then(res => res.data)
   },

@@ -70,6 +70,7 @@ router.patch('/projects/:projectId/work-reports/:id/review', requirePermission('
 router.delete('/projects/:projectId/work-reports/:id', requirePermission('project:work_report:delete'), validate(projectNestedParamSchema, 'params'), ctrl.deleteWorkReport)
 
 // BAST
+router.get('/projects/:projectId/bast-supporting-pool', requirePermission('project:bast:read'), validate(projectIdParamSchema, 'params'), ctrl.getBastSupportingPool)
 router.get('/projects/:projectId/bast', requirePermission('project:bast:read'), validate(projectIdParamSchema, 'params'), ctrl.listBast)
 router.post('/projects/:projectId/bast', requirePermission('project:bast:create'), validate(projectIdParamSchema, 'params'), validate(createBastSchema), ctrl.createBast)
 router.put('/projects/:projectId/bast/:id', requirePermission('project:bast:update'), validate(projectNestedParamSchema, 'params'), validate(updateBastSchema), ctrl.updateBast)

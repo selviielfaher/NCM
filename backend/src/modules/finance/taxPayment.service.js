@@ -1,4 +1,5 @@
 const TaxPayment = require('./taxPayment.model')
+const PaymentVoucher = require('./paymentVoucher.model')
 const Invoice = require('./invoice.model')
 const ChartOfAccount = require('./chartOfAccount.model')
 const JournalEntry = require('./journalEntry.model')
@@ -231,6 +232,19 @@ const rejectTaxPayment = async (id, { rejectionNote = '' }, actor, context = {})
 const payTaxPayment = async (id, payload, actor, context = {}) => {
   const updatedId = await runInTransaction(async session => {
     const opts = session ? { session } : {}
+    const activePv = await PaymentVoucher.findOne(
+      {
+        isDeleted: false,
+        status: { $in: ['pending_approval', 'approved'] },
+        'items.sourceType': 'tax_payment',
+        'items.sourceId': id,
+      },
+      null,
+      opts,
+    ).select('voucherNumber').lean()
+    if (activePv)
+      throw new ApiError(400, `Setoran pajak ini sudah masuk ke Payment Voucher ${activePv.voucherNumber}. Selesaikan pembayaran melalui menu Payment Voucher.`)
+
     const tp = await TaxPayment.findOne({ _id: id, isDeleted: false }, null, opts)
     if (!tp)
       throw new ApiError(404, 'Pengajuan setor pajak tidak ditemukan')

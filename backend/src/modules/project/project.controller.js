@@ -164,6 +164,11 @@ const deleteWorkReport = asyncHandler(async (req, res) => {
 })
 
 // ---- BAST ----
+const getBastSupportingPool = asyncHandler(async (req, res) => {
+  const data = await bastService.getBastSupportingPool(req.params.projectId, req.user)
+  return sendSuccess(res, { data })
+})
+
 const listBast = asyncHandler(async (req, res) => {
   const data = await bastService.listBast(req.params.projectId, req.user)
   return sendSuccess(res, { message: 'Daftar BAST proyek berhasil diambil', data })
@@ -219,6 +224,7 @@ module.exports = {
   updateWorkReport,
   reviewWorkReport,
   deleteWorkReport,
+  getBastSupportingPool,
   listBast,
   createBast,
   updateBast,

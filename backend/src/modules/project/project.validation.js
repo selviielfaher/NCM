@@ -172,6 +172,13 @@ const reviewWorkReportSchema = Joi.object({
 })
 
 // ---- BAST ----
+const supportingDocItemSchema = Joi.object({
+  docType: Joi.string().valid('spk_po', 'delivery_order', 'test_commissioning', 'other').default('other'),
+  title: Joi.string().trim().min(1).max(200).required(),
+  fileUrl: Joi.string().trim().min(1).max(1000).required(),
+  uploadedAt: Joi.date().iso().optional(),
+})
+
 const createBastSchema = Joi.object({
   isFinal: Joi.boolean().default(true),
   handoverDate: Joi.date().iso().optional(),
@@ -180,6 +187,7 @@ const createBastSchema = Joi.object({
   summary: Joi.string().trim().max(3000).allow('', null).default(''),
   punchListNotes: Joi.string().trim().max(2000).allow('', null).default(''),
   warrantyMonths: Joi.number().min(0).default(12),
+  supportingDocs: Joi.array().items(supportingDocItemSchema).default([]),
 })
 
 const updateBastSchema = Joi.object({
@@ -190,6 +198,7 @@ const updateBastSchema = Joi.object({
   summary: Joi.string().trim().max(3000).allow('', null).optional(),
   punchListNotes: Joi.string().trim().max(2000).allow('', null).optional(),
   warrantyMonths: Joi.number().min(0).optional(),
+  supportingDocs: Joi.array().items(supportingDocItemSchema).optional(),
 })
 
 const signBastSchema = Joi.object({

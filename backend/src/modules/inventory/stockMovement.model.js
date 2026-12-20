@@ -29,6 +29,9 @@ const stockMovementSchema = new mongoose.Schema(
     supplierInvoiceNumber: { type: String, default: '', trim: true },
     items: [movementItemSchema],
     notes: { type: String, default: '' },
+    signedDeliveryOrderUrl: { type: String, default: null },
+    receivedBy: { type: String, default: '', trim: true },
+    deliveredAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },
   {

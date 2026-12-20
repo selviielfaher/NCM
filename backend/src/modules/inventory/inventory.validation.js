@@ -161,6 +161,12 @@ const labelsBatchSchema = Joi.object({
   format: Joi.string().valid('a4_grid', 'thermal_50x30').default('a4_grid'),
 })
 
+const signedDoSchema = Joi.object({
+  signedDeliveryOrderUrl: Joi.string().trim().min(3).max(500).required(),
+  receivedBy: Joi.string().trim().max(150).allow('', null).default(''),
+  deliveredAt: Joi.date().iso().optional(),
+})
+
 module.exports = {
   idParamSchema,
   createWarehouseSchema,
@@ -178,4 +184,5 @@ module.exports = {
   transferSchema,
   replaceSerialSchema,
   labelsBatchSchema,
+  signedDoSchema,
 }

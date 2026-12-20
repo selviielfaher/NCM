@@ -1,5 +1,6 @@
 const CashAdvance = require('./cashAdvance.model')
 const Expense = require('./expense.model')
+const PaymentVoucher = require('./paymentVoucher.model')
 const Project = require('../project/project.model')
 const coaJournalService = require('./coaJournal.service')
 const { assertMonthlyOpexBudgetExists } = require('./budgetPettyCash.service')
@@ -177,9 +178,31 @@ const rejectCashAdvance = async (id, { note }, actor, context = {}) => {
   return ca.toObject()
 }
 
+const assertNotLockedInVoucher = async (sourceType, sourceId, session = null) => {
+  const opts = session ? { session } : {}
+  const activePv = await PaymentVoucher.findOne(
+    {
+      isDeleted: false,
+      status: { $in: ['pending_approval', 'approved'] },
+      'items.sourceType': sourceType,
+      'items.sourceId': sourceId,
+    },
+    null,
+    opts,
+  ).select('voucherNumber').lean()
+
+  if (activePv) {
+    throw new ApiError(
+      400,
+      `Dokumen ini sudah masuk ke Payment Voucher ${activePv.voucherNumber}. Selesaikan pembayaran melalui menu Payment Voucher.`,
+    )
+  }
+}
+
 const disburseCashAdvance = async (id, { bankAccountId }, actor, context = {}) => {
   const updatedId = await runInTransaction(async session => {
     const opts = session ? { session } : {}
+    await assertNotLockedInVoucher('cash_advance', id, session)
     const ca = await CashAdvance.findOne({ _id: id, isDeleted: false }, null, opts)
     if (!ca)
       throw new ApiError(404, 'Pengajuan kasbon tidak ditemukan')
@@ -408,6 +431,7 @@ const updateExpense = async (id, payload, actor, context = {}) => {
     await exp.save(opts)
 
     if (payload.status === 'paid' && prevStatus !== 'paid') {
+      await assertNotLockedInVoucher('expense', exp._id, session)
       const bankAcc = await coaJournalService.getAccountByCode('1101', session)
       await coaJournalService.postJournalEntry({
         entryDate: exp.expenseDate,

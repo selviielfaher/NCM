@@ -19,6 +19,16 @@ const bastDocumentSchema = new mongoose.Schema(
     },
     signedFileUrl: { type: String, default: null },
     signedAt: { type: Date, default: null },
+    supportingDocs: [{
+      docType: {
+        type: String,
+        enum: ['spk_po', 'delivery_order', 'test_commissioning', 'other'],
+        default: 'other',
+      },
+      title: { type: String, required: true, trim: true },
+      fileUrl: { type: String, required: true, trim: true },
+      uploadedAt: { type: Date, default: Date.now },
+    }],
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     isDeleted: { type: Boolean, default: false, index: true },
     deletedAt: { type: Date, default: null },

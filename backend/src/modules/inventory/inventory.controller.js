@@ -121,6 +121,11 @@ const processTransfer = asyncHandler(async (req, res) => {
   return sendSuccess(res, { statusCode: 201, message: 'Transfer stok antar gudang berhasil diproses', data })
 })
 
+const uploadSignedDeliveryOrder = asyncHandler(async (req, res) => {
+  const data = await movementService.uploadSignedDeliveryOrder(req.params.id, req.body, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Surat Jalan / Delivery Order bertanda tangan berhasil diunggah', data })
+})
+
 // ---- Serials, RMA & QR Labels ----
 const listSerials = asyncHandler(async (req, res) => {
   const { items, meta } = await serialService.listSerials(req.query)
@@ -172,6 +177,7 @@ module.exports = {
   processReturn,
   processAdjustment,
   processTransfer,
+  uploadSignedDeliveryOrder,
   listSerials,
   getSerialHistory,
   replaceSerial,

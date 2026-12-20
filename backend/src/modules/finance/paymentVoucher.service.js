@@ -12,7 +12,7 @@ const ApiError = require('../../utils/apiError')
 const { parseListQuery, buildMeta } = require('../../utils/queryHelper')
 
 const getPayablePool = async () => {
-  const [bills, expenses, advances, taxes] = await Promise.all([
+  const [bills, expenses, advances, taxes, activeVouchers] = await Promise.all([
     VendorBill.find({ isDeleted: false, status: { $in: ['approved', 'partially_paid', 'overdue'] } })
       .populate('supplierId', 'name')
       .select('billNumber supplierId grandTotal paidAmount dueDate')
@@ -37,11 +37,23 @@ const getPayablePool = async () => {
       .sort({ createdAt: -1 })
       .limit(100)
       .lean(),
+    PaymentVoucher.find({ isDeleted: false, status: { $in: ['pending_approval', 'approved'] } })
+      .select('items.sourceType items.sourceId')
+      .lean(),
   ])
+
+  const lockedKeys = new Set()
+  for (const pv of activeVouchers) {
+    for (const it of (pv.items || [])) {
+      if (it.sourceId)
+        lockedKeys.add(`${it.sourceType}:${String(it.sourceId)}`)
+    }
+  }
 
   const pool = []
 
   for (const b of bills) {
+    if (lockedKeys.has(`vendor_bill:${String(b._id)}`)) continue
     const remaining = Math.max(0, Number(b.grandTotal || 0) - Number(b.paidAmount || 0))
     if (remaining <= 0) continue
     pool.push({
@@ -55,6 +67,7 @@ const getPayablePool = async () => {
   }
 
   for (const e of expenses) {
+    if (lockedKeys.has(`expense:${String(e._id)}`)) continue
     pool.push({
       sourceType: 'expense',
       sourceId: e._id,
@@ -67,6 +80,7 @@ const getPayablePool = async () => {
   }
 
   for (const ca of advances) {
+    if (lockedKeys.has(`cash_advance:${String(ca._id)}`)) continue
     const amt = Number(ca.approvedAmount || ca.requestedAmount || 0)
     pool.push({
       sourceType: 'cash_advance',
@@ -79,6 +93,7 @@ const getPayablePool = async () => {
   }
 
   for (const t of taxes) {
+    if (lockedKeys.has(`tax_payment:${String(t._id)}`)) continue
     pool.push({
       sourceType: 'tax_payment',
       sourceId: t._id,
@@ -151,6 +166,17 @@ const createVoucher = async (payload, actor, context = {}) => {
   const totalAmount = items.reduce((s, it) => s + Number(it.amount || 0), 0)
   if (totalAmount <= 0)
     throw new ApiError(400, 'Total nominal Payment Voucher harus lebih dari 0')
+
+  const sourceIds = items.map(it => it.sourceId).filter(Boolean)
+  if (sourceIds.length) {
+    const conflict = await PaymentVoucher.findOne({
+      isDeleted: false,
+      status: { $in: ['pending_approval', 'approved'] },
+      'items.sourceId': { $in: sourceIds },
+    }).select('voucherNumber').lean()
+    if (conflict)
+      throw new ApiError(409, `Salah satu item sudah masuk ke Payment Voucher ${conflict.voucherNumber}`)
+  }
 
   const voucherNumber = await docNumberGenerator.generate('PV', 'finance')
   const created = await PaymentVoucher.create({

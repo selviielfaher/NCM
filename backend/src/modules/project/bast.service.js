@@ -1,5 +1,8 @@
 const BastDocument = require('./bastDocument.model')
 const Project = require('./project.model')
+const StockMovement = require('../inventory/stockMovement.model')
+const Quotation = require('../crm/quotation.model')
+const Lead = require('../crm/lead.model')
 const { assertProjectAccessible } = require('./project.service')
 const auditLogService = require('../core/auditLog.service')
 const docNumberGenerator = require('../../utils/docNumberGenerator')
@@ -30,6 +33,7 @@ const createBast = async (projectId, payload, actor, context = {}) => {
     summary: payload.summary || '',
     punchListNotes: payload.punchListNotes || '',
     warrantyMonths: payload.warrantyMonths ?? 12,
+    supportingDocs: payload.supportingDocs || [],
     status: 'draft',
     createdBy: actor.id,
   })
@@ -66,6 +70,7 @@ const updateBast = async (projectId, id, payload, actor, context = {}) => {
     'summary',
     'punchListNotes',
     'warrantyMonths',
+    'supportingDocs',
   ]
   for (const field of fields) {
     if (payload[field] !== undefined)
@@ -150,8 +155,58 @@ const getBastForPdf = async (projectId, id, actor) => {
   return bast
 }
 
+const getBastSupportingPool = async (projectId, actor) => {
+  const project = await assertProjectAccessible(projectId, actor)
+  const deliveryOrders = await StockMovement.find({
+    projectId,
+    movementType: 'out_project',
+  })
+    .select('movementNumber movementDate signedDeliveryOrderUrl receivedBy deliveredAt items')
+    .sort({ movementDate: -1 })
+    .lean()
+
+  let clientPoNumber = project.clientPoNumber || ''
+  let clientPoUrl = project.clientPoUrl || null
+
+  if (!clientPoUrl && (project.quotationId || project.leadId)) {
+    const quotFilter = project.quotationId
+      ? { _id: project.quotationId, isDeleted: false }
+      : { leadId: project.leadId, isDeleted: false, clientPoUrl: { $ne: null } }
+    const quot = await Quotation.findOne(quotFilter)
+      .sort({ revisionNumber: -1 })
+      .select('clientPoNumber clientPoUrl')
+      .lean()
+    if (quot) {
+      if (!clientPoNumber && quot.clientPoNumber) clientPoNumber = quot.clientPoNumber
+      if (quot.clientPoUrl) clientPoUrl = quot.clientPoUrl
+    }
+  }
+
+  if (!clientPoUrl && project.leadId) {
+    const lead = await Lead.findById(project.leadId).select('activities').lean()
+    const attachments = (lead?.activities || []).flatMap(a => a.attachments || []).filter(Boolean)
+    if (attachments.length)
+      clientPoUrl = attachments[attachments.length - 1]
+  }
+
+  return {
+    clientPoNumber,
+    clientPoUrl,
+    deliveryOrders: deliveryOrders.map(d => ({
+      _id: d._id,
+      movementNumber: d.movementNumber,
+      movementDate: d.movementDate,
+      signedDeliveryOrderUrl: d.signedDeliveryOrderUrl || null,
+      receivedBy: d.receivedBy || '',
+      deliveredAt: d.deliveredAt || null,
+      itemCount: d.items?.length || 0,
+    })),
+  }
+}
+
 module.exports = {
   listBast,
+  getBastSupportingPool,
   createBast,
   updateBast,
   signBast,

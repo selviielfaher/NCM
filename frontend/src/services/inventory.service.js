@@ -88,6 +88,9 @@ export const inventoryService = {
   processTransfer(payload) {
     return api.post('/inventory/movements/transfer', payload).then(res => res.data)
   },
+  uploadSignedDeliveryOrder(id, payload) {
+    return api.patch(`/inventory/movements/${id}/signed-do`, payload).then(res => res.data)
+  },
 
   // Serials, RMA & QR Labels
   getSerials(params) {

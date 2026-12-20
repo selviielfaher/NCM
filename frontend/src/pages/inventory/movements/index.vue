@@ -2,8 +2,10 @@
 import { useAuthStore } from '@/stores/auth'
 import { useInventoryStore } from '@/stores/inventory'
 import { useProjectStore } from '@/stores/project'
+import coreService from '@/services/core.service'
 import inventoryService from '@/services/inventory.service'
 import SerialScannerInput from '@/components/SerialScannerInput.vue'
+import { API_BASE_URL } from '@/utils/api'
 import { formatDateTime, getErrorMessage } from '@/utils/formatters'
 
 definePage({
@@ -66,6 +68,7 @@ const headers = [
   { title: 'Gudang', key: 'warehouseId', sortable: false },
   { title: 'Referensi / Catatan', key: 'ref', sortable: false },
   { title: 'Item', key: 'items', sortable: false },
+  { title: 'DO Bertanda Tangan', key: 'signedDo', sortable: false },
   { title: 'Tanggal', key: 'movementDate', sortable: false },
 ]
 
@@ -165,6 +168,61 @@ const submitReturn = async () => {
     await loadMovements()
   } catch (err) {
     showToast(getErrorMessage(err, 'Gagal memproses retur'), 'error')
+  } finally {
+    submitting.value = false
+  }
+}
+
+const doDialog = ref(false)
+const uploadingDo = ref(false)
+const selectedMovement = ref(null)
+const doForm = ref({
+  signedDeliveryOrderUrl: '',
+  receivedBy: '',
+  deliveredAt: new Date().toISOString().slice(0, 10),
+})
+
+const backendOrigin = API_BASE_URL.replace(/\/api\/v1\/?$/, '')
+const resolveFileUrl = url => (url && !url.startsWith('http') ? `${backendOrigin}${url}` : url)
+
+const openDoDialog = movement => {
+  selectedMovement.value = movement
+  doForm.value = {
+    signedDeliveryOrderUrl: movement.signedDeliveryOrderUrl || '',
+    receivedBy: movement.receivedBy || '',
+    deliveredAt: movement.deliveredAt ? new Date(movement.deliveredAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+  }
+  doDialog.value = true
+}
+
+const handleDoUpload = async event => {
+  const file = event.target?.files?.[0]
+  if (!file) return
+  uploadingDo.value = true
+  try {
+    const res = await coreService.uploadFile(file, 'inventory')
+    doForm.value.signedDeliveryOrderUrl = res.data?.url || ''
+    showToast('File DO berhasil diunggah')
+  } catch (err) {
+    showToast(getErrorMessage(err, 'Gagal mengunggah file DO'), 'error')
+  } finally {
+    uploadingDo.value = false
+  }
+}
+
+const submitSignedDo = async () => {
+  if (!doForm.value.signedDeliveryOrderUrl) {
+    showToast('Upload file scan/foto DO terlebih dahulu', 'error')
+    return
+  }
+  submitting.value = true
+  try {
+    await inventoryService.uploadSignedDeliveryOrder(selectedMovement.value._id, doForm.value)
+    doDialog.value = false
+    showToast('DO bertanda tangan berhasil disimpan')
+    await loadMovements()
+  } catch (err) {
+    showToast(getErrorMessage(err, 'Gagal menyimpan DO bertanda tangan'), 'error')
   } finally {
     submitting.value = false
   }
@@ -372,11 +430,83 @@ onMounted(loadMovements)
           </div>
         </template>
 
+        <template #item.signedDo="{ item }">
+          <template v-if="item.movementType === 'out_project'">
+            <div class="d-flex align-center gap-1">
+              <VBtn
+                v-if="item.signedDeliveryOrderUrl"
+                size="x-small"
+                color="success"
+                variant="tonal"
+                prepend-icon="tabler-file-check"
+                :href="resolveFileUrl(item.signedDeliveryOrderUrl)"
+                target="_blank"
+              >
+                Lihat DO
+              </VBtn>
+              <VBtn
+                v-if="authStore.can('inventory:movement:create')"
+                size="x-small"
+                :color="item.signedDeliveryOrderUrl ? 'secondary' : 'warning'"
+                variant="tonal"
+                prepend-icon="tabler-upload"
+                @click="openDoDialog(item)"
+              >
+                {{ item.signedDeliveryOrderUrl ? 'Ganti' : 'Upload DO' }}
+              </VBtn>
+            </div>
+            <div v-if="item.receivedBy" class="text-caption text-medium-emphasis mt-1">
+              Diterima: {{ item.receivedBy }}
+            </div>
+          </template>
+          <span v-else class="text-caption text-medium-emphasis">-</span>
+        </template>
+
         <template #item.movementDate="{ item }">
           <span class="text-body-2">{{ formatDateTime(item.movementDate) }}</span>
         </template>
       </VDataTableServer>
     </VCard>
+
+    <!-- Dialog Upload DO Bertanda Tangan -->
+    <VDialog
+      v-model="doDialog"
+      max-width="480"
+    >
+      <VCard title="Upload Delivery Order (DO) Bertanda Tangan">
+        <VCardText class="d-flex flex-column gap-3">
+          <div class="text-body-2">
+            No. Surat Jalan: <strong>{{ selectedMovement?.movementNumber }}</strong>
+          </div>
+          <AppTextField
+            v-model="doForm.receivedBy"
+            label="Nama Penerima di Klien"
+            placeholder="Contoh: Bpk. Budi (IT Manager)"
+          />
+          <AppTextField
+            v-model="doForm.deliveredAt"
+            label="Tanggal Diterima"
+            type="date"
+          />
+          <div>
+            <div class="text-caption text-medium-emphasis mb-1">Scan / Foto DO Bertanda Tangan *</div>
+            <input
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              @change="handleDoUpload"
+            >
+            <div v-if="uploadingDo" class="text-caption text-primary mt-1">Mengunggah file...</div>
+            <div v-else-if="doForm.signedDeliveryOrderUrl" class="text-caption text-success mt-1">
+              File siap disimpan
+            </div>
+          </div>
+        </VCardText>
+        <VCardActions class="justify-end pa-4">
+          <VBtn variant="tonal" color="secondary" @click="doDialog = false">Batal</VBtn>
+          <VBtn color="primary" :loading="submitting" @click="submitSignedDo">Simpan DO</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
 
     <!-- Dialog Retur dari Proyek -->
     <VDialog
