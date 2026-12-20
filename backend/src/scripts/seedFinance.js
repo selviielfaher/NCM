@@ -12,6 +12,8 @@ const DEFAULT_COA = [
   { code: '1105', name: 'PPN Masukan', accountType: 'asset', normalBalance: 'debit', isSystem: true },
   { code: '1106', name: 'Kas Kecil (Petty Cash)', accountType: 'asset', normalBalance: 'debit', isSystem: true },
   { code: '1201', name: 'Persediaan Barang', accountType: 'asset', normalBalance: 'debit', isSystem: true },
+  { code: '1301', name: 'Aset Tetap & Peralatan', accountType: 'asset', normalBalance: 'debit', isSystem: true },
+  { code: '1302', name: 'Akumulasi Penyusutan Aset Tetap', accountType: 'asset', normalBalance: 'credit', isSystem: true },
   { code: '2101', name: 'Hutang Usaha (AP)', accountType: 'liability', normalBalance: 'credit', isSystem: true },
   { code: '2102', name: 'PPN Keluaran', accountType: 'liability', normalBalance: 'credit', isSystem: true },
   { code: '2103', name: 'Hutang PPh 23', accountType: 'liability', normalBalance: 'credit', isSystem: true },
@@ -25,6 +27,8 @@ const DEFAULT_COA = [
   { code: '6101', name: 'Beban Gaji & Tunjangan', accountType: 'expense', normalBalance: 'debit', isSystem: true },
   { code: '6102', name: 'Beban Komisi Proyek', accountType: 'expense', normalBalance: 'debit', isSystem: true },
   { code: '6103', name: 'Beban Operasional Umum', accountType: 'expense', normalBalance: 'debit', isSystem: true },
+  { code: '6104', name: 'Beban IT, Domain & Subscription SaaS', accountType: 'expense', normalBalance: 'debit', isSystem: true },
+  { code: '6105', name: 'Beban Penyusutan Aset Tetap', accountType: 'expense', normalBalance: 'debit', isSystem: true },
 ]
 
 const DEFAULT_COMMISSION_CONFIGS = [

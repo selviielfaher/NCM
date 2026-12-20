@@ -30,6 +30,7 @@ const journalEntrySchema = new mongoose.Schema(
         'inventory_hpp',
         'commission',
         'payroll',
+        'bank_transfer',
         'reversal',
       ],
       default: 'manual',

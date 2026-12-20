@@ -5,7 +5,7 @@ const operationalBudgetSchema = new mongoose.Schema(
     period: { type: String, required: true, trim: true, index: true }, // Format: YYYY-MM
     category: {
       type: String,
-      enum: ['payroll', 'petty_cash', 'utilities', 'internet_telecom', 'office_supplies', 'rent_maintenance', 'transport', 'other'],
+      enum: ['payroll', 'petty_cash', 'utilities', 'internet_telecom', 'it_subscription', 'office_supplies', 'rent_maintenance', 'transport', 'other'],
       required: true,
       index: true,
     },

@@ -42,6 +42,7 @@ const categoryOptions = [
   { title: 'Petty Cash (Kas Kecil)', value: 'petty_cash' },
   { title: 'Utilitas (Listrik, Air, Gas)', value: 'utilities' },
   { title: 'Internet & Telekomunikasi', value: 'internet_telecom' },
+  { title: 'IT, Domain, SSL, Email & SaaS', value: 'it_subscription' },
   { title: 'ATK & Perlengkapan Kantor', value: 'office_supplies' },
   { title: 'Sewa & Pemeliharaan Kantor', value: 'rent_maintenance' },
   { title: 'Transportasi & BBM Non-Proyek', value: 'transport' },

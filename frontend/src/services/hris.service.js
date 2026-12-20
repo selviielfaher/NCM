@@ -47,6 +47,15 @@ export const hrisService = {
   getReports(params) {
     return api.get('/hris/reports', { params }).then(res => res.data)
   },
+  getReportAutoSummary(params) {
+    return api.get('/hris/reports/auto-summary', { params }).then(res => res.data)
+  },
+  getReportCompliance(params) {
+    return api.get('/hris/reports/compliance', { params }).then(res => res.data)
+  },
+  exportReports(params) {
+    return api.get('/hris/reports/export', { params, responseType: 'blob' })
+  },
   createReport(payload) {
     return api.post('/hris/reports', payload).then(res => res.data)
   },

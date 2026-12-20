@@ -14,6 +14,7 @@ const BUDGET_CATEGORY_LABELS = {
   petty_cash: 'Petty Cash (Kas Kecil)',
   utilities: 'Utilitas (Listrik, Air, Gas)',
   internet_telecom: 'Internet & Telekomunikasi',
+  it_subscription: 'IT, Domain, SSL, Email & SaaS',
   office_supplies: 'ATK & Perlengkapan Kantor',
   rent_maintenance: 'Sewa & Pemeliharaan Kantor',
   transport: 'Transportasi & BBM Non-Proyek',

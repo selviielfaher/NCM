@@ -48,6 +48,9 @@ router.post('/leaves/:id/approve', requirePermission('hris:leave:approve'), vali
 router.post('/leaves/:id/reject', requirePermission('hris:leave:approve'), validate(idParamSchema, 'params'), validate(reviewLeaveSchema), ctrl.rejectLeave)
 
 // Employee Reports
+router.get('/reports/auto-summary', requirePermission('hris:report:create'), ctrl.getReportAutoSummary)
+router.get('/reports/compliance', requirePermission('hris:report:read_all'), ctrl.getReportCompliance)
+router.get('/reports/export', requirePermission('hris:report:read'), ctrl.exportReports)
 router.get('/reports', requirePermission('hris:report:read'), ctrl.listReports)
 router.post('/reports', requirePermission('hris:report:create'), validate(createReportSchema), ctrl.createReport)
 router.put('/reports/:id', requirePermission('hris:report:update'), validate(idParamSchema, 'params'), validate(updateReportSchema), ctrl.updateReport)

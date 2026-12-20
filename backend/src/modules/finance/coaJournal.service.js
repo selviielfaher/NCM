@@ -1,5 +1,6 @@
 const ChartOfAccount = require('./chartOfAccount.model')
 const JournalEntry = require('./journalEntry.model')
+const AccountingPeriod = require('./accountingPeriod.model')
 const auditLogService = require('../core/auditLog.service')
 const docNumberGenerator = require('../../utils/docNumberGenerator')
 const ApiError = require('../../utils/apiError')
@@ -109,6 +110,20 @@ const postJournalEntry = async ({
 
   const journalNumber = await docNumberGenerator.generate('JRN', 'finance', { session })
   const opts = session ? { session } : {}
+
+  const targetDate = new Date(entryDate)
+  const targetPeriod = targetDate.toISOString().slice(0, 7)
+  const closedPeriod = await AccountingPeriod.findOne(
+    { period: targetPeriod, status: 'closed', isDeleted: false },
+    null,
+    opts,
+  ).lean()
+  if (closedPeriod) {
+    throw new ApiError(
+      400,
+      `Periode akuntansi ${targetPeriod} sudah ditutup (Tutup Buku). Transaksi pada periode ini terkunci.`,
+    )
+  }
 
   const [created] = await JournalEntry.create(
     [

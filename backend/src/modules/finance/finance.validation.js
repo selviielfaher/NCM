@@ -184,7 +184,7 @@ const payCommissionSchema = Joi.object({
 })
 
 // ---- Operational Budgets & Petty Cash ----
-const BUDGET_CATEGORIES = ['payroll', 'petty_cash', 'utilities', 'internet_telecom', 'office_supplies', 'rent_maintenance', 'transport', 'other']
+const BUDGET_CATEGORIES = ['payroll', 'petty_cash', 'utilities', 'internet_telecom', 'it_subscription', 'office_supplies', 'rent_maintenance', 'transport', 'other']
 
 const upsertBudgetSchema = Joi.object({
   period: Joi.string().pattern(/^\d{4}-\d{2}$/).required().messages({
@@ -215,7 +215,7 @@ const pettyCashTopupSchema = Joi.object({
 
 const pettyCashExpenseSchema = Joi.object({
   txDate: Joi.date().iso().optional(),
-  category: Joi.string().valid('utilities', 'internet_telecom', 'office_supplies', 'rent_maintenance', 'transport', 'other').default('other'),
+  category: Joi.string().valid('utilities', 'internet_telecom', 'it_subscription', 'office_supplies', 'rent_maintenance', 'transport', 'other').default('other'),
   accountId: objectId.allow(null, '').optional(),
   amount: Joi.number().min(1).required(),
   description: Joi.string().trim().min(3).max(500).required(),
@@ -243,6 +243,95 @@ const distributeDividendSchema = Joi.object({
   period: Joi.string().trim().min(2).max(40).required(),
   distributionDate: Joi.date().iso().optional(),
   totalAmount: Joi.number().min(1).required(),
+  bankAccountId: objectId.allow(null, '').optional(),
+  notes: Joi.string().trim().max(500).allow('', null).default(''),
+})
+
+// ---- Tax Payments (Setor Pajak / PPN) ----
+const createTaxPaymentSchema = Joi.object({
+  taxType: Joi.string().valid('ppn_invoice', 'ppn_masa', 'pph21', 'pph23').required(),
+  taxPeriod: Joi.string().pattern(/^\d{4}-\d{2}$/).required().messages({
+    'string.pattern.base': 'Format masa pajak harus YYYY-MM',
+  }),
+  invoiceIds: Joi.array().items(objectId).default([]),
+  ppnOutputAmount: Joi.number().min(0).default(0),
+  ppnInputAmount: Joi.number().min(0).default(0),
+  netPayableAmount: Joi.number().min(0).default(0),
+  ebillingCode: Joi.string().trim().max(60).allow('', null).default(''),
+  bankAccountId: objectId.allow(null, '').optional(),
+  notes: Joi.string().trim().max(500).allow('', null).default(''),
+})
+
+const payTaxPaymentSchema = Joi.object({
+  ebillingCode: Joi.string().trim().max(60).allow('', null).optional(),
+  ntpn: Joi.string().trim().min(3).max(60).required(),
+  paymentDate: Joi.date().iso().optional(),
+  bankAccountId: objectId.allow(null, '').optional(),
+  receiptUrl: Joi.string().trim().max(500).allow('', null).default(null),
+})
+
+// ---- Multi-Bank Accounts & Transfers ----
+const createBankAccountSchema = Joi.object({
+  bankName: Joi.string().trim().min(2).max(120).required(),
+  accountNumber: Joi.string().trim().max(60).allow('', null).default(''),
+  accountHolder: Joi.string().trim().max(120).allow('', null).default(''),
+  accountKind: Joi.string().valid('bank', 'cash').default('bank'),
+  coaAccountId: objectId.allow(null, '').optional(),
+  coaCode: Joi.string().trim().max(20).allow('', null).optional(),
+  openingBalance: Joi.number().min(0).default(0),
+  isDefault: Joi.boolean().default(false),
+  notes: Joi.string().trim().max(500).allow('', null).default(''),
+})
+
+const updateBankAccountSchema = Joi.object({
+  bankName: Joi.string().trim().min(2).max(120).optional(),
+  accountNumber: Joi.string().trim().max(60).allow('', null).optional(),
+  accountHolder: Joi.string().trim().max(120).allow('', null).optional(),
+  accountKind: Joi.string().valid('bank', 'cash').optional(),
+  isDefault: Joi.boolean().optional(),
+  isActive: Joi.boolean().optional(),
+  notes: Joi.string().trim().max(500).allow('', null).optional(),
+})
+
+const transferBankFundsSchema = Joi.object({
+  fromAccountId: objectId.required(),
+  toAccountId: objectId.required(),
+  amount: Joi.number().min(1).required(),
+  adminFee: Joi.number().min(0).default(0),
+  transferDate: Joi.date().iso().optional(),
+  notes: Joi.string().trim().max(500).allow('', null).default(''),
+})
+
+// ---- Accounting Periods (Tutup Buku Bulanan) ----
+const accountingPeriodActionSchema = Joi.object({
+  period: Joi.string().pattern(/^\d{4}-\d{2}$/).required().messages({
+    'string.pattern.base': 'Format periode harus YYYY-MM',
+  }),
+  notes: Joi.string().trim().max(500).allow('', null).default(''),
+})
+
+// ---- Fixed Assets (Aset Tetap & Penyusutan) ----
+const createFixedAssetSchema = Joi.object({
+  name: Joi.string().trim().min(2).max(150).required(),
+  category: Joi.string().valid('it_equipment', 'vehicle', 'machinery_tools', 'furniture', 'building', 'other').default('it_equipment'),
+  acquisitionDate: Joi.date().iso().required(),
+  acquisitionCost: Joi.number().min(1).required(),
+  salvageValue: Joi.number().min(0).default(0),
+  usefulLifeMonths: Joi.number().integer().min(1).max(600).required(),
+  assignedTo: Joi.string().trim().max(120).allow('', null).default(''),
+  notes: Joi.string().trim().max(500).allow('', null).default(''),
+  recordAcquisitionJournal: Joi.boolean().default(true),
+  paymentAccountId: objectId.allow(null, '').optional(),
+})
+
+const depreciateFixedAssetsSchema = Joi.object({
+  period: Joi.string().pattern(/^\d{4}-\d{2}$/).required().messages({
+    'string.pattern.base': 'Format periode penyusutan harus YYYY-MM',
+  }),
+})
+
+const disposeFixedAssetSchema = Joi.object({
+  disposalAmount: Joi.number().min(0).default(0),
   bankAccountId: objectId.allow(null, '').optional(),
   notes: Joi.string().trim().max(500).allow('', null).default(''),
 })
@@ -275,4 +364,13 @@ module.exports = {
   createShareholderSchema,
   updateShareholderSchema,
   distributeDividendSchema,
+  createTaxPaymentSchema,
+  payTaxPaymentSchema,
+  createBankAccountSchema,
+  updateBankAccountSchema,
+  transferBankFundsSchema,
+  accountingPeriodActionSchema,
+  createFixedAssetSchema,
+  depreciateFixedAssetsSchema,
+  disposeFixedAssetSchema,
 }

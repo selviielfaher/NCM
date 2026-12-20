@@ -168,6 +168,81 @@ export const financeService = {
   distributeDividend(payload) {
     return api.post('/finance/dividends', payload).then(res => res.data)
   },
+
+  // Tax Payments (Setor Pajak / PPN)
+  getTaxSummary() {
+    return api.get('/finance/tax-payments/summary').then(res => res.data)
+  },
+  getTaxPayments(params) {
+    return api.get('/finance/tax-payments', { params }).then(res => res.data)
+  },
+  createTaxPayment(payload) {
+    return api.post('/finance/tax-payments', payload).then(res => res.data)
+  },
+  approveTaxPayment(id) {
+    return api.post(`/finance/tax-payments/${id}/approve`).then(res => res.data)
+  },
+  rejectTaxPayment(id, payload = {}) {
+    return api.post(`/finance/tax-payments/${id}/reject`, payload).then(res => res.data)
+  },
+  payTaxPayment(id, payload) {
+    return api.post(`/finance/tax-payments/${id}/pay`, payload).then(res => res.data)
+  },
+
+  // Aging Report (AR & AP)
+  getAgingReport(params) {
+    return api.get('/finance/reports/aging', { params }).then(res => res.data)
+  },
+  exportAgingReport(params) {
+    return api.get('/finance/reports/aging/export', { params, responseType: 'blob' })
+  },
+
+  // Cash Flow Statement (Laporan Arus Kas)
+  getCashFlowStatement(params) {
+    return api.get('/finance/reports/cash-flow', { params }).then(res => res.data)
+  },
+  exportCashFlowStatement(params) {
+    return api.get('/finance/reports/cash-flow/export', { params, responseType: 'blob' })
+  },
+
+  // Multi-Bank Accounts & Transfers
+  getBankAccounts() {
+    return api.get('/finance/bank-accounts').then(res => res.data)
+  },
+  createBankAccount(payload) {
+    return api.post('/finance/bank-accounts', payload).then(res => res.data)
+  },
+  updateBankAccount(id, payload) {
+    return api.put(`/finance/bank-accounts/${id}`, payload).then(res => res.data)
+  },
+  transferBankFunds(payload) {
+    return api.post('/finance/bank-accounts/transfer', payload).then(res => res.data)
+  },
+
+  // Accounting Periods (Tutup Buku Bulanan)
+  getAccountingPeriods() {
+    return api.get('/finance/periods').then(res => res.data)
+  },
+  closeAccountingPeriod(payload) {
+    return api.post('/finance/periods/close', payload).then(res => res.data)
+  },
+  reopenAccountingPeriod(payload) {
+    return api.post('/finance/periods/reopen', payload).then(res => res.data)
+  },
+
+  // Fixed Assets (Aset Tetap & Penyusutan)
+  getFixedAssets(params) {
+    return api.get('/finance/fixed-assets', { params }).then(res => res.data)
+  },
+  createFixedAsset(payload) {
+    return api.post('/finance/fixed-assets', payload).then(res => res.data)
+  },
+  runFixedAssetDepreciation(payload) {
+    return api.post('/finance/fixed-assets/depreciate', payload).then(res => res.data)
+  },
+  disposeFixedAsset(id, payload) {
+    return api.post(`/finance/fixed-assets/${id}/dispose`, payload).then(res => res.data)
+  },
 }
 
 export default financeService

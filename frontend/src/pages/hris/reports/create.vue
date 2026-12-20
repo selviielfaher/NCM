@@ -65,6 +65,8 @@ const myReports = ref([])
 const lastReport = ref(null)
 const doneTasks = ref([])
 const myKpis = ref([])
+const autoSummary = ref(null)
+const loadingAutoSummary = ref(false)
 
 const taskItems = computed(() =>
   form.tasksText
@@ -297,7 +299,49 @@ const submit = async (status = 'submitted') => {
   }
 }
 
-onMounted(loadAssistantContext)
+const loadAutoSummary = async () => {
+  if (!form.periodStart || !form.periodEnd) return
+  loadingAutoSummary.value = true
+  try {
+    const res = await hrisService.getReportAutoSummary({
+      reportType: form.reportType,
+      periodStart: form.periodStart,
+      periodEnd: form.periodEnd,
+    })
+    autoSummary.value = res.data || null
+  } catch {
+    autoSummary.value = null
+  } finally {
+    loadingAutoSummary.value = false
+  }
+}
+
+const importSuggestedTasks = () => {
+  const list = autoSummary.value?.suggestedTasks || []
+  if (!list.length) return
+  let added = 0
+  for (const t of list) {
+    if (!taskItems.value.includes(t)) {
+      addTaskItem(t)
+      added++
+    }
+  }
+  snackbar.color = added > 0 ? 'success' : 'info'
+  snackbar.text = added > 0
+    ? `${added} aktivitas sistem berhasil ditambahkan ke daftar`
+    : 'Semua aktivitas sistem sudah ada di daftar'
+  snackbar.show = true
+}
+
+watch(
+  [() => form.reportType, () => form.periodStart, () => form.periodEnd],
+  loadAutoSummary,
+)
+
+onMounted(() => {
+  loadAssistantContext()
+  loadAutoSummary()
+})
 </script>
 
 <template>
@@ -539,6 +583,45 @@ onMounted(loadAssistantContext)
                 Skor saat ini: {{ k.totalScore ?? '-' }}%
               </div>
             </div>
+          </VCardText>
+        </VCard>
+
+        <VCard class="mb-4">
+          <VCardTitle class="text-subtitle-1 d-flex align-center gap-2">
+            <VIcon icon="tabler-chart-bar" size="18" color="info" />
+            Ringkasan Otomatis Divisi
+          </VCardTitle>
+          <VCardText>
+            <VProgressLinear v-if="loadingAutoSummary" indeterminate color="info" class="mb-2" />
+            <template v-else-if="autoSummary?.metrics?.length">
+              <div class="text-caption text-medium-emphasis mb-2">
+                Data sistem periode ini (otomatis dilampirkan saat submit):
+              </div>
+              <div class="d-flex flex-column gap-2 mb-3">
+                <div
+                  v-for="m in autoSummary.metrics"
+                  :key="m.key"
+                  class="d-flex align-center justify-space-between pa-2 rounded border"
+                >
+                  <span class="text-caption text-medium-emphasis">{{ m.label }}</span>
+                  <span class="text-caption font-weight-semibold text-primary">{{ m.formattedValue }}</span>
+                </div>
+              </div>
+              <VBtn
+                v-if="autoSummary.suggestedTasks?.length"
+                block
+                size="small"
+                variant="tonal"
+                color="info"
+                prepend-icon="tabler-download"
+                @click="importSuggestedTasks"
+              >
+                Salin {{ autoSummary.suggestedTasks.length }} Aktivitas Sistem
+              </VBtn>
+            </template>
+            <p v-else class="text-caption text-medium-emphasis mb-0">
+              Belum ada aktivitas modul tercatat pada periode ini.
+            </p>
           </VCardText>
         </VCard>
 

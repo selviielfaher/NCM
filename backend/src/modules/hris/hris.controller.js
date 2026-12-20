@@ -4,6 +4,7 @@ const empAttService = require('./employeeAttendance.service')
 const leaveReportKpiService = require('./leaveReportKpi.service')
 const payrollService = require('./payroll.service')
 const { streamPayslipPdf } = require('./payslipPdf.service')
+const { streamReportsExcel, streamReportsPdf } = require('./reportExport.service')
 
 const reqContext = req => ({
   ipAddress: req.ip,
@@ -92,6 +93,24 @@ const updateReport = asyncHandler(async (req, res) => {
 const reviewReport = asyncHandler(async (req, res) => {
   const data = await leaveReportKpiService.reviewReport(req.params.id, req.body, req.user, reqContext(req))
   return sendSuccess(res, { message: 'Work report berhasil direview', data })
+})
+
+const getReportAutoSummary = asyncHandler(async (req, res) => {
+  const data = await leaveReportKpiService.getReportAutoSummaryForActor(req.query, req.user)
+  return sendSuccess(res, { data })
+})
+
+const getReportCompliance = asyncHandler(async (req, res) => {
+  const data = await leaveReportKpiService.getReportCompliance(req.query)
+  return sendSuccess(res, { data })
+})
+
+const exportReports = asyncHandler(async (req, res) => {
+  const format = String(req.query.format || 'xlsx').toLowerCase()
+  const { reports, compliance } = await leaveReportKpiService.getReportsForExport(req.query, req.user)
+  if (format === 'pdf')
+    return streamReportsPdf(res, { reports, compliance, filters: req.query })
+  return streamReportsExcel(res, { reports, compliance, filters: req.query })
 })
 
 // ---- KPI ----
@@ -195,6 +214,9 @@ module.exports = {
   approveLeave,
   rejectLeave,
   listReports,
+  getReportAutoSummary,
+  getReportCompliance,
+  exportReports,
   createReport,
   updateReport,
   reviewReport,

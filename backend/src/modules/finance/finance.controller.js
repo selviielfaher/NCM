@@ -6,6 +6,12 @@ const vendorBillService = require('./vendorBill.service')
 const caExpService = require('./cashAdvanceExpense.service')
 const comPnlService = require('./commissionPnl.service')
 const exportService = require('./financeExport.service')
+const taxPaymentService = require('./taxPayment.service')
+const agingReportService = require('./agingReport.service')
+const cashFlowService = require('./cashFlow.service')
+const bankAccountService = require('./bankAccount.service')
+const accountingPeriodService = require('./accountingPeriod.service')
+const fixedAssetService = require('./fixedAsset.service')
 
 const ctx = req => ({
   ipAddress: req.ip || req.connection?.remoteAddress || '',
@@ -198,6 +204,122 @@ const exportSingleProjectPnl = asyncHandler(async (req, res) => {
   return exportService.streamPnlPdf(res, [row], `Laporan Laba Rugi — ${row.projectNumber}`)
 })
 
+// ---- Tax Payments (Setor Pajak / PPN) ----
+const getTaxSummary = asyncHandler(async (req, res) => {
+  const data = await taxPaymentService.getTaxSummary()
+  return sendSuccess(res, { data })
+})
+
+const listTaxPayments = asyncHandler(async (req, res) => {
+  const { items, meta } = await taxPaymentService.listTaxPayments(req.query)
+  return sendSuccess(res, { data: items, meta })
+})
+
+const createTaxPayment = asyncHandler(async (req, res) => {
+  const data = await taxPaymentService.createTaxPayment(req.body, req.user, ctx(req))
+  return sendSuccess(res, { statusCode: 201, message: 'Pengajuan setor pajak berhasil dibuat', data })
+})
+
+const approveTaxPayment = asyncHandler(async (req, res) => {
+  const data = await taxPaymentService.approveTaxPayment(req.params.id, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Pengajuan setor pajak disetujui', data })
+})
+
+const rejectTaxPayment = asyncHandler(async (req, res) => {
+  const data = await taxPaymentService.rejectTaxPayment(req.params.id, req.body, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Pengajuan setor pajak ditolak', data })
+})
+
+const payTaxPayment = asyncHandler(async (req, res) => {
+  const data = await taxPaymentService.payTaxPayment(req.params.id, req.body, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Setoran pajak berhasil dibayarkan & jurnal otomatis tercatat', data })
+})
+
+// ---- Aging Report (AR & AP) ----
+const getAgingReport = asyncHandler(async (req, res) => {
+  const data = await agingReportService.getAgingReport(req.query)
+  return sendSuccess(res, { data })
+})
+
+const exportAgingReport = asyncHandler(async (req, res) => {
+  const report = await agingReportService.getAgingReport(req.query)
+  return agingReportService.streamAgingExcel(res, report)
+})
+
+// ---- Cash Flow Statement (Laporan Arus Kas) ----
+const getCashFlowStatement = asyncHandler(async (req, res) => {
+  const data = await cashFlowService.getCashFlowStatement(req.query)
+  return sendSuccess(res, { data })
+})
+
+const exportCashFlowStatement = asyncHandler(async (req, res) => {
+  const report = await cashFlowService.getCashFlowStatement(req.query)
+  return cashFlowService.streamCashFlowExcel(res, report)
+})
+
+// ---- Multi-Bank Accounts & Transfers ----
+const listBankAccounts = asyncHandler(async (req, res) => {
+  const data = await bankAccountService.listBankAccounts(req.user)
+  return sendSuccess(res, { data })
+})
+
+const createBankAccount = asyncHandler(async (req, res) => {
+  const data = await bankAccountService.createBankAccount(req.body, req.user, ctx(req))
+  return sendSuccess(res, { statusCode: 201, message: 'Rekening bank/kas berhasil ditambahkan', data })
+})
+
+const updateBankAccount = asyncHandler(async (req, res) => {
+  const data = await bankAccountService.updateBankAccount(req.params.id, req.body, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Rekening bank/kas berhasil diperbarui', data })
+})
+
+const transferBankFunds = asyncHandler(async (req, res) => {
+  const data = await bankAccountService.transferFunds(req.body, req.user, ctx(req))
+  return sendSuccess(res, { statusCode: 201, message: 'Transfer antar kas/bank berhasil & jurnal tercatat', data })
+})
+
+// ---- Accounting Periods (Tutup Buku Bulanan) ----
+const listAccountingPeriods = asyncHandler(async (req, res) => {
+  const data = await accountingPeriodService.listPeriods()
+  return sendSuccess(res, { data })
+})
+
+const closeAccountingPeriod = asyncHandler(async (req, res) => {
+  const data = await accountingPeriodService.closePeriod(req.body, req.user, ctx(req))
+  return sendSuccess(res, { message: `Tutup buku periode ${req.body.period} berhasil`, data })
+})
+
+const reopenAccountingPeriod = asyncHandler(async (req, res) => {
+  const data = await accountingPeriodService.reopenPeriod(req.body, req.user, ctx(req))
+  return sendSuccess(res, { message: `Periode ${req.body.period} dibuka kembali`, data })
+})
+
+// ---- Fixed Assets (Aset Tetap & Penyusutan) ----
+const listFixedAssets = asyncHandler(async (req, res) => {
+  const data = await fixedAssetService.listAssets(req.query)
+  return sendSuccess(res, { data })
+})
+
+const createFixedAsset = asyncHandler(async (req, res) => {
+  const data = await fixedAssetService.createAsset(req.body, req.user, ctx(req))
+  return sendSuccess(res, { statusCode: 201, message: 'Aset tetap berhasil ditambahkan', data })
+})
+
+const runFixedAssetDepreciation = asyncHandler(async (req, res) => {
+  const data = await fixedAssetService.runMonthlyDepreciation(req.body, req.user, ctx(req))
+  return sendSuccess(res, {
+    message: data.processedCount > 0
+      ? `Penyusutan ${data.processedCount} aset periode ${data.period} berhasil diposting (${data.journalNumber})`
+      : `Tidak ada aset yang perlu disusutkan untuk periode ${data.period}`,
+    data,
+  })
+})
+
+const disposeFixedAsset = asyncHandler(async (req, res) => {
+  const data = await fixedAssetService.disposeAsset(req.params.id, req.body, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Pelepasan aset tetap berhasil dicatat', data })
+})
+
 module.exports = {
   listCoa,
   createCoa,
@@ -233,4 +355,25 @@ module.exports = {
   exportAllProjectsPnl,
   getSingleProjectPnl,
   exportSingleProjectPnl,
+  getTaxSummary,
+  listTaxPayments,
+  createTaxPayment,
+  approveTaxPayment,
+  rejectTaxPayment,
+  payTaxPayment,
+  getAgingReport,
+  exportAgingReport,
+  getCashFlowStatement,
+  exportCashFlowStatement,
+  listBankAccounts,
+  createBankAccount,
+  updateBankAccount,
+  transferBankFunds,
+  listAccountingPeriods,
+  closeAccountingPeriod,
+  reopenAccountingPeriod,
+  listFixedAssets,
+  createFixedAsset,
+  runFixedAssetDepreciation,
+  disposeFixedAsset,
 }

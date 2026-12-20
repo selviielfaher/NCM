@@ -3,6 +3,7 @@ const LeaveRequest = require('./leaveRequest.model')
 const EmployeeReport = require('./employeeReport.model')
 const KpiMetric = require('./kpiMetric.model')
 const { resolveEmployeeForActor } = require('./employeeAttendance.service')
+const { buildDivisionAutoSummary, getReportCompliance } = require('./reportAnalytics.service')
 const auditLogService = require('../core/auditLog.service')
 const docNumberGenerator = require('../../utils/docNumberGenerator')
 const { runInTransaction } = require('../../utils/transactionHelper')
@@ -205,8 +206,7 @@ const rejectLeave = async (id, { reviewNote = '' }, actor, context = {}) => {
 // =========================================================================
 // 2. EMPLOYEE WORK REPORTS (Daily / Weekly / Monthly + Review & Rating)
 // =========================================================================
-const listReports = async (query, actor) => {
-  const { page, limit, skip, sort } = parseListQuery(query, ['createdAt', 'periodStart'])
+const buildReportFilter = (query, actor) => {
   const filter = { isDeleted: false }
   const canReadAll = hasPermission(actor.permissions, 'hris:report:read_all')
 
@@ -221,6 +221,24 @@ const listReports = async (query, actor) => {
     filter.reportType = query.reportType
   if (query.status)
     filter.status = query.status
+  if (query.periodStart || query.periodEnd) {
+    if (query.periodEnd) {
+      const end = new Date(query.periodEnd)
+      end.setUTCHours(23, 59, 59, 999)
+      filter.periodStart = { $lte: end }
+    }
+    if (query.periodStart) {
+      const start = new Date(query.periodStart)
+      start.setUTCHours(0, 0, 0, 0)
+      filter.periodEnd = { $gte: start }
+    }
+  }
+  return filter
+}
+
+const listReports = async (query, actor) => {
+  const { page, limit, skip, sort } = parseListQuery(query, ['createdAt', 'periodStart'])
+  const filter = buildReportFilter(query, actor)
 
   const [items, total] = await Promise.all([
     EmployeeReport.find(filter)
@@ -236,9 +254,50 @@ const listReports = async (query, actor) => {
   return { items, meta: buildMeta({ page, limit, total }) }
 }
 
+const getReportAutoSummaryForActor = async (query, actor) => {
+  const emp = await resolveEmployeeForActor(actor)
+  const periodStart = query.periodStart || new Date()
+  const periodEnd = query.periodEnd || periodStart
+  return buildDivisionAutoSummary({
+    department: emp.department,
+    userId: actor.id,
+    periodStart,
+    periodEnd,
+  })
+}
+
+const getReportsForExport = async (query, actor) => {
+  const filter = buildReportFilter(query, actor)
+  const reports = await EmployeeReport.find(filter)
+    .populate('employeeId', 'employeeNumber fullName department position')
+    .populate('reviewedBy', 'name')
+    .sort({ department: 1, periodStart: -1, createdAt: -1 })
+    .limit(500)
+    .lean()
+
+  const canReadAll = hasPermission(actor.permissions, 'hris:report:read_all')
+  let compliance = null
+  if (canReadAll) {
+    compliance = await getReportCompliance({
+      reportType: query.reportType || 'daily',
+      periodStart: query.periodStart || new Date(),
+      periodEnd: query.periodEnd || query.periodStart || new Date(),
+      department: query.department || undefined,
+    })
+  }
+
+  return { reports, compliance }
+}
+
 const createReport = async (payload, actor, context = {}) => {
   const emp = await resolveEmployeeForActor(actor)
   const reportNumber = await docNumberGenerator.generate('ER', 'hris')
+  const systemSnapshot = await buildDivisionAutoSummary({
+    department: emp.department,
+    userId: actor.id,
+    periodStart: payload.periodStart,
+    periodEnd: payload.periodEnd,
+  })
 
   const created = await EmployeeReport.create({
     reportNumber,
@@ -253,6 +312,7 @@ const createReport = async (payload, actor, context = {}) => {
     blockers: payload.blockers || '',
     nextPlan: payload.nextPlan || '',
     attachments: payload.attachments || [],
+    systemSnapshot,
     status: payload.status || 'submitted',
   })
 
@@ -284,6 +344,14 @@ const updateReport = async (id, payload, actor, context = {}) => {
     throw new ApiError(400, 'Work report yang sudah direview bersifat terkunci (read-only)')
 
   Object.assign(report, payload)
+  if (payload.status === 'submitted' || !report.systemSnapshot) {
+    report.systemSnapshot = await buildDivisionAutoSummary({
+      department: report.department,
+      userId: report.userId,
+      periodStart: report.periodStart,
+      periodEnd: report.periodEnd,
+    })
+  }
   await report.save()
 
   await auditLogService.record({
@@ -552,6 +620,9 @@ module.exports = {
   approveLeave,
   rejectLeave,
   listReports,
+  getReportAutoSummaryForActor,
+  getReportCompliance,
+  getReportsForExport,
   createReport,
   updateReport,
   reviewReport,

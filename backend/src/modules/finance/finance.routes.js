@@ -30,6 +30,15 @@ const {
   createShareholderSchema,
   updateShareholderSchema,
   distributeDividendSchema,
+  createTaxPaymentSchema,
+  payTaxPaymentSchema,
+  createBankAccountSchema,
+  updateBankAccountSchema,
+  transferBankFundsSchema,
+  accountingPeriodActionSchema,
+  createFixedAssetSchema,
+  depreciateFixedAssetsSchema,
+  disposeFixedAssetSchema,
 } = require('./finance.validation')
 const validate = require('../../middlewares/validate.middleware')
 const { verifyToken } = require('../../middlewares/auth.middleware')
@@ -83,7 +92,11 @@ router.post('/commissions/calculate/:projectId', requirePermission('finance:comm
 router.post('/commissions/:id/approve', requirePermission('finance:commission:approve'), validate(idParamSchema, 'params'), ctrl.approveCommission)
 router.post('/commissions/:id/pay', requirePermission('finance:commission:approve'), validate(idParamSchema, 'params'), validate(payCommissionSchema), ctrl.payCommission)
 
-// Reports (Project P&L + PDF/Excel Export)
+// Reports (Project P&L + Aging AR/AP + PDF/Excel Export)
+router.get('/reports/aging', requirePermission('finance:report:read'), ctrl.getAgingReport)
+router.get('/reports/aging/export', requirePermission('finance:report:export'), ctrl.exportAgingReport)
+router.get('/reports/cash-flow', requirePermission('finance:report:read'), ctrl.getCashFlowStatement)
+router.get('/reports/cash-flow/export', requirePermission('finance:report:export'), ctrl.exportCashFlowStatement)
 router.get('/reports/project-pnl', requirePermission('finance:report:read'), ctrl.getAllProjectsPnl)
 router.get('/reports/project-pnl/export', requirePermission('finance:report:export'), ctrl.exportAllProjectsPnl)
 router.get('/reports/project-pnl/:projectId', requirePermission('finance:report:read'), validate(projectIdParamSchema, 'params'), ctrl.getSingleProjectPnl)
@@ -112,5 +125,30 @@ router.put('/shareholders/:id', requirePermission(['core:dashboard:executive', '
 router.delete('/shareholders/:id', requirePermission(['core:dashboard:executive']), validate(idParamSchema, 'params'), shareholderCtrl.deleteShareholder)
 router.get('/dividends', requirePermission(['finance:report:read', 'core:dashboard:executive']), shareholderCtrl.listDividends)
 router.post('/dividends', requirePermission(['core:dashboard:executive']), validate(distributeDividendSchema), shareholderCtrl.distributeDividend)
+
+// Tax Payments (Setor Pajak / PPN)
+router.get('/tax-payments/summary', requirePermission('finance:ledger:read'), ctrl.getTaxSummary)
+router.get('/tax-payments', requirePermission('finance:ledger:read'), ctrl.listTaxPayments)
+router.post('/tax-payments', requirePermission('finance:ledger:create'), validate(createTaxPaymentSchema), ctrl.createTaxPayment)
+router.post('/tax-payments/:id/approve', requirePermission('finance:expense:approve'), validate(idParamSchema, 'params'), ctrl.approveTaxPayment)
+router.post('/tax-payments/:id/reject', requirePermission('finance:expense:approve'), validate(idParamSchema, 'params'), validate(rejectNoteSchema), ctrl.rejectTaxPayment)
+router.post('/tax-payments/:id/pay', requirePermission('finance:payment:create'), validate(idParamSchema, 'params'), validate(payTaxPaymentSchema), ctrl.payTaxPayment)
+
+// Multi-Bank Accounts & Transfers
+router.get('/bank-accounts', requirePermission('finance:ledger:read'), ctrl.listBankAccounts)
+router.post('/bank-accounts', requirePermission('finance:coa:create'), validate(createBankAccountSchema), ctrl.createBankAccount)
+router.put('/bank-accounts/:id', requirePermission('finance:coa:update'), validate(idParamSchema, 'params'), validate(updateBankAccountSchema), ctrl.updateBankAccount)
+router.post('/bank-accounts/transfer', requirePermission('finance:payment:create'), validate(transferBankFundsSchema), ctrl.transferBankFunds)
+
+// Accounting Periods (Tutup Buku Bulanan)
+router.get('/periods', requirePermission('finance:ledger:read'), ctrl.listAccountingPeriods)
+router.post('/periods/close', requirePermission('finance:coa:update'), validate(accountingPeriodActionSchema), ctrl.closeAccountingPeriod)
+router.post('/periods/reopen', requirePermission('finance:coa:update'), validate(accountingPeriodActionSchema), ctrl.reopenAccountingPeriod)
+
+// Fixed Assets (Aset Tetap & Penyusutan)
+router.get('/fixed-assets', requirePermission('finance:ledger:read'), ctrl.listFixedAssets)
+router.post('/fixed-assets', requirePermission('finance:coa:create'), validate(createFixedAssetSchema), ctrl.createFixedAsset)
+router.post('/fixed-assets/depreciate', requirePermission('finance:ledger:create'), validate(depreciateFixedAssetsSchema), ctrl.runFixedAssetDepreciation)
+router.post('/fixed-assets/:id/dispose', requirePermission('finance:coa:update'), validate(idParamSchema, 'params'), validate(disposeFixedAssetSchema), ctrl.disposeFixedAsset)
 
 module.exports = router

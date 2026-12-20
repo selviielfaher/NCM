@@ -24,6 +24,7 @@ const employeeReportSchema = new mongoose.Schema(
     blockers: { type: String, default: '' },
     nextPlan: { type: String, default: '' },
     attachments: [{ type: String }],
+    systemSnapshot: { type: mongoose.Schema.Types.Mixed, default: null },
     status: {
       type: String,
       enum: ['draft', 'submitted', 'reviewed'],

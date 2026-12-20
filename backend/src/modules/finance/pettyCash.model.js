@@ -12,7 +12,7 @@ const pettyCashTransactionSchema = new mongoose.Schema(
     txDate: { type: Date, default: Date.now, index: true },
     category: {
       type: String,
-      enum: ['topup', 'utilities', 'internet_telecom', 'office_supplies', 'rent_maintenance', 'transport', 'other'],
+      enum: ['topup', 'utilities', 'internet_telecom', 'it_subscription', 'office_supplies', 'rent_maintenance', 'transport', 'other'],
       default: 'other',
       index: true,
     },
