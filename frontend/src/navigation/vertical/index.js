@@ -143,6 +143,12 @@ export default [
             icon: { icon: 'tabler-coin' },
             permission: 'finance:petty_cash:read',
           },
+          {
+            title: 'Payment Voucher',
+            to: { path: '/finance/payment-vouchers' },
+            icon: { icon: 'tabler-file-certificate' },
+            permission: 'finance:ledger:read',
+          },
         ],
       },
       {

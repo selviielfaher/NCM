@@ -16,12 +16,18 @@ const { parseListQuery, buildMeta, escapeRegex } = require('../../utils/queryHel
 const canReadAllProjects = actor => hasPermission(actor.permissions, 'project:project:read_all')
 const canReadFinancial = actor => hasPermission(actor.permissions, 'project:project:read_financial')
 
-const buildProjectAccessFilter = (actor, extra = {}) => {
+const resolveProjectAccessFilter = async (actor, extra = {}) => {
   const filter = { isDeleted: false, ...extra }
   if (!canReadAllProjects(actor)) {
+    const [ownedLeadIds, ownedQuotIds] = await Promise.all([
+      Lead.find({ ownerId: actor.id, isDeleted: false }).distinct('_id'),
+      Quotation.find({ ownerId: actor.id, isDeleted: false }).distinct('_id'),
+    ])
     filter.$or = [
       { pmId: actor.id },
       { teamMemberIds: actor.id },
+      ...(ownedLeadIds.length ? [{ leadId: { $in: ownedLeadIds } }] : []),
+      ...(ownedQuotIds.length ? [{ quotationId: { $in: ownedQuotIds } }] : []),
     ]
   }
   return filter
@@ -39,7 +45,8 @@ const sanitizeProject = (doc, includeFinancial) => {
 }
 
 const assertProjectAccessible = async (projectId, actor) => {
-  const project = await Project.findOne(buildProjectAccessFilter(actor, { _id: projectId }))
+  const filter = await resolveProjectAccessFilter(actor, { _id: projectId })
+  const project = await Project.findOne(filter)
   if (!project)
     throw new ApiError(404, 'Proyek tidak ditemukan atau Anda tidak memiliki akses')
   return project
@@ -54,7 +61,7 @@ const listProjects = async (query, actor) => {
     'progressPercent',
   ])
 
-  const filter = buildProjectAccessFilter(actor)
+  const filter = await resolveProjectAccessFilter(actor)
 
   if (query.status)
     filter.status = query.status
@@ -98,7 +105,8 @@ const listProjects = async (query, actor) => {
 }
 
 const getProjectById = async (id, actor) => {
-  const project = await Project.findOne(buildProjectAccessFilter(actor, { _id: id }))
+  const filter = await resolveProjectAccessFilter(actor, { _id: id })
+  const project = await Project.findOne(filter)
     .populate('clientId', 'code companyName city siteAddress phone email')
     .populate('pmId', 'name email phone')
     .populate('teamMemberIds', 'name email phone')
@@ -494,8 +502,48 @@ const rejectProjectRab = async (id, { note }, actor, context = {}) => {
   return getProjectById(project._id, actor)
 }
 
+const listPendingProjectLeads = async () => {
+  const leads = await Lead.find({
+    isDeleted: false,
+    stage: 'won',
+    convertedProjectId: null,
+  })
+    .populate('clientId', 'code companyName siteAddress')
+    .populate('ownerId', 'name')
+    .sort({ updatedAt: -1 })
+    .limit(50)
+    .lean()
+
+  if (!leads.length) return []
+
+  const leadIds = leads.map(l => l._id)
+  const quotations = await Quotation.find({
+    leadId: { $in: leadIds },
+    isDeleted: false,
+    status: { $in: ['accepted', 'approved'] },
+  })
+    .sort({ status: 1, revisionNumber: -1 })
+    .select('leadId quotationNumber grandTotal clientPoNumber clientPoUrl status')
+    .lean()
+
+  const quotByLead = new Map()
+  for (const q of quotations) {
+    const key = String(q.leadId)
+    if (!quotByLead.has(key))
+      quotByLead.set(key, q)
+  }
+
+  return leads
+    .filter(l => quotByLead.has(String(l._id)))
+    .map(l => ({
+      ...l,
+      quotation: quotByLead.get(String(l._id)),
+    }))
+}
+
 module.exports = {
   listProjects,
+  listPendingProjectLeads,
   getProjectById,
   createProject,
   updateProject,

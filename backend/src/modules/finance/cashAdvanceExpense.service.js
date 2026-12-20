@@ -351,11 +351,18 @@ const createExpense = async (payload, actor, context = {}) => {
   const expenseNumber = await docNumberGenerator.generate('EXP', 'finance')
   const requiresDirectorApproval = Number(payload.amount) > DIRECTOR_APPROVAL_THRESHOLD
 
+  let expenseAccountId = payload.expenseAccountId || null
+  if (!expenseAccountId) {
+    const defaultCode = payload.projectId ? '5103' : '6103'
+    const defaultAcc = await coaJournalService.getAccountByCode(defaultCode)
+    expenseAccountId = defaultAcc._id
+  }
+
   const created = await Expense.create({
     expenseNumber,
     requesterId: actor.id,
     projectId: payload.projectId || null,
-    expenseAccountId: payload.expenseAccountId,
+    expenseAccountId,
     category: payload.category || 'operational',
     expenseDate: payload.expenseDate ? new Date(payload.expenseDate) : new Date(),
     amount: payload.amount,

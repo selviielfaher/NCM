@@ -39,6 +39,8 @@ const {
   createFixedAssetSchema,
   depreciateFixedAssetsSchema,
   disposeFixedAssetSchema,
+  createPaymentVoucherSchema,
+  payPaymentVoucherSchema,
 } = require('./finance.validation')
 const validate = require('../../middlewares/validate.middleware')
 const { verifyToken } = require('../../middlewares/auth.middleware')
@@ -150,5 +152,14 @@ router.get('/fixed-assets', requirePermission('finance:ledger:read'), ctrl.listF
 router.post('/fixed-assets', requirePermission('finance:coa:create'), validate(createFixedAssetSchema), ctrl.createFixedAsset)
 router.post('/fixed-assets/depreciate', requirePermission('finance:ledger:create'), validate(depreciateFixedAssetsSchema), ctrl.runFixedAssetDepreciation)
 router.post('/fixed-assets/:id/dispose', requirePermission('finance:coa:update'), validate(idParamSchema, 'params'), validate(disposeFixedAssetSchema), ctrl.disposeFixedAsset)
+
+// Payment Vouchers
+router.get('/payment-vouchers/pool', requirePermission('finance:ledger:read'), ctrl.getPayablePool)
+router.get('/payment-vouchers', requirePermission('finance:ledger:read'), ctrl.listPaymentVouchers)
+router.post('/payment-vouchers', requirePermission('finance:ledger:create'), validate(createPaymentVoucherSchema), ctrl.createPaymentVoucher)
+router.get('/payment-vouchers/:id/pdf', requirePermission('finance:ledger:read'), validate(idParamSchema, 'params'), ctrl.exportPaymentVoucherPdf)
+router.post('/payment-vouchers/:id/approve', requirePermission('finance:expense:approve'), validate(idParamSchema, 'params'), ctrl.approvePaymentVoucher)
+router.post('/payment-vouchers/:id/reject', requirePermission('finance:expense:approve'), validate(idParamSchema, 'params'), validate(rejectNoteSchema), ctrl.rejectPaymentVoucher)
+router.post('/payment-vouchers/:id/pay', requirePermission('finance:payment:create'), validate(idParamSchema, 'params'), validate(payPaymentVoucherSchema), ctrl.payPaymentVoucher)
 
 module.exports = router

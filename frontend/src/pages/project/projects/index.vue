@@ -26,6 +26,7 @@ const isCreateDialogOpen = ref(false)
 const submitting = ref(false)
 const formRef = ref()
 const snackbar = ref({ show: false, color: 'success', text: '' })
+const pendingLeads = ref([])
 
 const showToast = (text, color = 'success') => {
   snackbar.value = { show: true, color, text }
@@ -164,6 +165,26 @@ const openCreateDialog = async () => {
   ])
 }
 
+const loadPendingLeads = async () => {
+  if (!authStore.can('project:project:create')) return
+  try {
+    const res = await projectService.getPendingLeads()
+    pendingLeads.value = res.data || []
+  } catch {
+    pendingLeads.value = []
+  }
+}
+
+const openCreateFromLead = async lead => {
+  await openCreateDialog()
+  form.value.name = lead.title || `Proyek ${lead.clientId?.companyName || ''}`
+  form.value.clientId = lead.clientId?._id || null
+  form.value.quotationId = lead.quotation?._id || null
+  form.value.clientPoNumber = lead.quotation?.clientPoNumber || ''
+  form.value.contractValue = lead.quotation?.grandTotal || 0
+  form.value.siteAddress = lead.clientId?.siteAddress || ''
+}
+
 const submitCreate = async () => {
   const { valid } = await formRef.value.validate()
   if (!valid)
@@ -173,7 +194,7 @@ const submitCreate = async () => {
     await projectService.createProject(form.value)
     showToast('Proyek baru berhasil dibuat')
     isCreateDialogOpen.value = false
-    await loadProjects()
+    await Promise.all([loadProjects(), loadPendingLeads()])
   } catch (err) {
     showToast(getErrorMessage(err, 'Gagal membuat proyek'), 'error')
   } finally {
@@ -191,11 +212,45 @@ const deleteProjectDirect = async id => {
   }
 }
 
-onMounted(loadProjects)
+onMounted(() => {
+  loadProjects()
+  loadPendingLeads()
+})
 </script>
 
 <template>
   <section>
+    <VAlert
+      v-if="pendingLeads.length && authStore.can('project:project:create')"
+      type="info"
+      variant="tonal"
+      class="mb-4"
+    >
+      <div class="font-weight-bold mb-2">
+        Ada {{ pendingLeads.length }} Deal Won dari Sales yang siap dibuatkan Proyek:
+      </div>
+      <div class="d-flex flex-column gap-2">
+        <div
+          v-for="lead in pendingLeads"
+          :key="lead._id"
+          class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded border bg-surface"
+        >
+          <div class="text-body-2">
+            <strong>{{ lead.leadNumber }}</strong> — {{ lead.title }}
+            <span class="text-medium-emphasis">({{ lead.clientId?.companyName || '-' }} | PO: {{ lead.quotation?.clientPoNumber || '-' }})</span>
+          </div>
+          <VBtn
+            size="small"
+            color="primary"
+            prepend-icon="tabler-folder-plus"
+            @click="openCreateFromLead(lead)"
+          >
+            Buat Proyek
+          </VBtn>
+        </div>
+      </div>
+    </VAlert>
+
     <VCard>
       <VCardText class="d-flex flex-wrap justify-space-between align-center gap-4">
         <div>

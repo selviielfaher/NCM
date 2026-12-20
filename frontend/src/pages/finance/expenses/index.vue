@@ -26,12 +26,42 @@ const createDialog = ref(false)
 const form = reactive({
   projectId: null,
   expenseAccountId: null,
-  category: 'operational',
+  category: 'transport',
   expenseDate: new Date().toISOString().slice(0, 10),
   amount: 0,
   description: '',
   receiptUrl: '',
   noReceipt: false,
+})
+
+const opexCategoryOptions = [
+  { title: 'Transportasi, BBM, Tol & Parkir', value: 'transport' },
+  { title: 'Internet & Telekomunikasi', value: 'internet_telecom' },
+  { title: 'IT, Domain, SSL, Email & SaaS', value: 'it_subscription' },
+  { title: 'ATK & Perlengkapan Kantor', value: 'office_supplies' },
+  { title: 'Utilitas (Listrik, Air, Gas)', value: 'utilities' },
+  { title: 'Sewa & Pemeliharaan', value: 'rent_maintenance' },
+  { title: 'Konsumsi / Operasional Lainnya', value: 'other' },
+]
+
+const projectCategoryOptions = [
+  { title: 'Supporting Material / Perlengkapan Lapangan', value: 'supporting_material' },
+  { title: 'Transportasi, BBM, Tol & Parkir Proyek', value: 'project_transport' },
+  { title: 'Akomodasi / Hotel & Perjalanan Dinas', value: 'accommodation' },
+  { title: 'Jamuan / Entertain Klien', value: 'client_entertainment' },
+  { title: 'Konsumsi Tim Lapangan', value: 'project_meals' },
+  { title: 'Sewa Alat / Jasa Lapangan', value: 'subcon_tools' },
+  { title: 'Operasional Proyek Lainnya', value: 'other' },
+]
+
+const categoryOptions = computed(() =>
+  form.projectId ? projectCategoryOptions : opexCategoryOptions,
+)
+
+watch(() => form.projectId, () => {
+  const validValues = categoryOptions.value.map(c => c.value)
+  if (!validValues.includes(form.category))
+    form.category = validValues[0]
 })
 
 const expenseAccounts = computed(() =>
@@ -67,8 +97,8 @@ const loadExpenses = async () => {
 
 const openCreate = () => {
   form.projectId = null
-  form.expenseAccountId = expenseAccounts.value[0]?._id || null
-  form.category = 'operational'
+  form.expenseAccountId = can('finance:coa:read') ? (expenseAccounts.value[0]?._id || null) : null
+  form.category = 'transport'
   form.expenseDate = new Date().toISOString().slice(0, 10)
   form.amount = 0
   form.description = ''
@@ -94,9 +124,9 @@ const uploadReceipt = async event => {
 }
 
 const submitCreate = async () => {
-  if (!form.expenseAccountId || !form.description.trim() || Number(form.amount) <= 0) {
+  if (!form.description.trim() || Number(form.amount) <= 0) {
     snackbar.color = 'error'
-    snackbar.text = 'Akun beban, deskripsi, dan nominal wajib diisi'
+    snackbar.text = 'Deskripsi dan nominal wajib diisi'
     snackbar.show = true
     return
   }
@@ -110,7 +140,7 @@ const submitCreate = async () => {
 
     await financeService.createExpense({
       projectId: form.projectId || null,
-      expenseAccountId: form.expenseAccountId,
+      expenseAccountId: form.expenseAccountId || undefined,
       category: form.category,
       expenseDate: form.expenseDate,
       amount: Number(form.amount),
@@ -151,12 +181,16 @@ const updateStatus = async (item, status) => {
 watch([page, itemsPerPage, statusFilter], loadExpenses)
 
 onMounted(async () => {
-  const [, projRes] = await Promise.all([
-    financeStore.fetchCoa(),
+  const tasks = [
     projectService.getProjects({ limit: 100 }),
     loadExpenses(),
-  ])
-  projects.value = projRes.data || []
+  ]
+  if (can('finance:coa:read'))
+    tasks.push(financeStore.fetchCoa())
+
+  const [projResult] = await Promise.allSettled(tasks)
+  if (projResult.status === 'fulfilled')
+    projects.value = projResult.value?.data || []
 })
 </script>
 
@@ -281,11 +315,13 @@ onMounted(async () => {
         <VCardTitle>Ajukan Reimburse / Biaya Operasional</VCardTitle>
         <VCardText>
           <AppSelect
+            v-if="can('finance:coa:read')"
             v-model="form.expenseAccountId"
-            label="Akun Beban (COA) *"
+            label="Akun Beban (COA) (Opsional — Otomatis jika kosong)"
             :items="expenseAccounts"
             :item-title="a => `${a.code} — ${a.name}`"
             item-value="_id"
+            clearable
             class="mb-3"
           />
 
@@ -312,7 +348,12 @@ onMounted(async () => {
             </VCol>
           </VRow>
 
-          <AppTextField v-model="form.category" label="Kategori" placeholder="transport / operasional / konsumsi" class="mb-3" />
+          <AppSelect
+            v-model="form.category"
+            label="Kategori Pengeluaran *"
+            :items="categoryOptions"
+            class="mb-3"
+          />
           <AppTextarea v-model="form.description" label="Deskripsi Pengeluaran *" rows="3" class="mb-3" />
           <VCheckbox
             v-model="form.noReceipt"

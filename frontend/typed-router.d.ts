@@ -100,6 +100,7 @@ declare module 'vue-router/auto-routes' {
     'finance-invoices-id': RouteRecordInfo<'finance-invoices-id', '/finance/invoices/:id', { id: ParamValue<true> }, { id: ParamValue<false> }>,
     'finance-invoices-create': RouteRecordInfo<'finance-invoices-create', '/finance/invoices/create', Record<never, never>, Record<never, never>>,
     'finance-journals': RouteRecordInfo<'finance-journals', '/finance/journals', Record<never, never>, Record<never, never>>,
+    'finance-payment-vouchers': RouteRecordInfo<'finance-payment-vouchers', '/finance/payment-vouchers', Record<never, never>, Record<never, never>>,
     'finance-periods': RouteRecordInfo<'finance-periods', '/finance/periods', Record<never, never>, Record<never, never>>,
     'finance-petty-cash': RouteRecordInfo<'finance-petty-cash', '/finance/petty-cash', Record<never, never>, Record<never, never>>,
     'finance-reports-aging': RouteRecordInfo<'finance-reports-aging', '/finance/reports/aging', Record<never, never>, Record<never, never>>,

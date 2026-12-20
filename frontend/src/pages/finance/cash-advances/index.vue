@@ -236,8 +236,18 @@ const submitSettle = async () => {
 
 watch([page, itemsPerPage, statusFilter], loadCashAdvances)
 
+const onWindowFocus = () => loadCashAdvances()
+
 onMounted(async () => {
-  await Promise.all([financeStore.fetchCoa(), loadCashAdvances()])
+  const tasks = [loadCashAdvances()]
+  if (can('finance:coa:read'))
+    tasks.push(financeStore.fetchCoa())
+  await Promise.allSettled(tasks)
+  window.addEventListener('focus', onWindowFocus)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('focus', onWindowFocus)
 })
 </script>
 
@@ -251,14 +261,25 @@ onMounted(async () => {
             <span>Kasbon Proyek (Cash Advance)</span>
           </div>
 
-          <VBtn
-            v-if="can('finance:cash_advance:create')"
-            color="primary"
-            prepend-icon="tabler-plus"
-            to="/finance/cash-advances/create"
-          >
-            Ajukan Kasbon
-          </VBtn>
+          <div class="d-flex flex-wrap gap-2">
+            <VBtn
+              variant="tonal"
+              color="secondary"
+              prepend-icon="tabler-refresh"
+              :loading="financeStore.loading"
+              @click="loadCashAdvances"
+            >
+              Refresh
+            </VBtn>
+            <VBtn
+              v-if="can('finance:cash_advance:create')"
+              color="primary"
+              prepend-icon="tabler-plus"
+              to="/finance/cash-advances/create"
+            >
+              Ajukan Kasbon
+            </VBtn>
+          </div>
         </VCardTitle>
       </VCardItem>
 
@@ -301,7 +322,7 @@ onMounted(async () => {
 
           <template #item.requestedAmount="{ item }">
             <div>{{ formatRupiah(item.requestedAmount) }}</div>
-            <div v-if="item.approvedAmount > 0" class="text-caption text-success">
+            <div v-if="item.approvedAmount > 0 && ['approved', 'disbursed', 'partially_settled', 'settled'].includes(item.status)" class="text-caption text-success">
               Disetujui: {{ formatRupiah(item.approvedAmount) }}
             </div>
           </template>

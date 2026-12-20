@@ -12,6 +12,8 @@ const cashFlowService = require('./cashFlow.service')
 const bankAccountService = require('./bankAccount.service')
 const accountingPeriodService = require('./accountingPeriod.service')
 const fixedAssetService = require('./fixedAsset.service')
+const paymentVoucherService = require('./paymentVoucher.service')
+const { streamPaymentVoucherPdf } = require('./paymentVoucherPdf.service')
 
 const ctx = req => ({
   ipAddress: req.ip || req.connection?.remoteAddress || '',
@@ -320,6 +322,42 @@ const disposeFixedAsset = asyncHandler(async (req, res) => {
   return sendSuccess(res, { message: 'Pelepasan aset tetap berhasil dicatat', data })
 })
 
+// ---- Payment Vouchers ----
+const getPayablePool = asyncHandler(async (req, res) => {
+  const data = await paymentVoucherService.getPayablePool()
+  return sendSuccess(res, { data })
+})
+
+const listPaymentVouchers = asyncHandler(async (req, res) => {
+  const { summary, items, meta } = await paymentVoucherService.listVouchers(req.query)
+  return sendSuccess(res, { data: { summary, items }, meta })
+})
+
+const createPaymentVoucher = asyncHandler(async (req, res) => {
+  const data = await paymentVoucherService.createVoucher(req.body, req.user, ctx(req))
+  return sendSuccess(res, { statusCode: 201, message: 'Payment Voucher berhasil dibuat', data })
+})
+
+const approvePaymentVoucher = asyncHandler(async (req, res) => {
+  const data = await paymentVoucherService.approveVoucher(req.params.id, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Payment Voucher disetujui', data })
+})
+
+const rejectPaymentVoucher = asyncHandler(async (req, res) => {
+  const data = await paymentVoucherService.rejectVoucher(req.params.id, req.body, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Payment Voucher ditolak', data })
+})
+
+const payPaymentVoucher = asyncHandler(async (req, res) => {
+  const data = await paymentVoucherService.payVoucher(req.params.id, req.body, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Payment Voucher berhasil dibayarkan & jurnal otomatis tercatat', data })
+})
+
+const exportPaymentVoucherPdf = asyncHandler(async (req, res) => {
+  const pv = await paymentVoucherService.getVoucherById(req.params.id)
+  return streamPaymentVoucherPdf(res, pv)
+})
+
 module.exports = {
   listCoa,
   createCoa,
@@ -376,4 +414,11 @@ module.exports = {
   createFixedAsset,
   runFixedAssetDepreciation,
   disposeFixedAsset,
+  getPayablePool,
+  listPaymentVouchers,
+  createPaymentVoucher,
+  approvePaymentVoucher,
+  rejectPaymentVoucher,
+  payPaymentVoucher,
+  exportPaymentVoucherPdf,
 }

@@ -150,8 +150,8 @@ const settleCashAdvanceSchema = Joi.object({
 // ---- Expense ----
 const createExpenseSchema = Joi.object({
   projectId: objectId.allow(null, '').optional(),
-  expenseAccountId: objectId.required(),
-  category: Joi.string().trim().max(80).default('operational'),
+  expenseAccountId: objectId.allow(null, '').optional(),
+  category: Joi.string().trim().max(80).default('other'),
   expenseDate: Joi.date().iso().optional(),
   amount: Joi.number().min(1).required(),
   description: Joi.string().trim().min(3).max(500).required(),
@@ -336,6 +336,33 @@ const disposeFixedAssetSchema = Joi.object({
   notes: Joi.string().trim().max(500).allow('', null).default(''),
 })
 
+// ---- Payment Vouchers ----
+const createPaymentVoucherSchema = Joi.object({
+  voucherDate: Joi.date().iso().optional(),
+  payeeName: Joi.string().trim().min(2).max(150).required(),
+  payeeBankInfo: Joi.string().trim().max(200).allow('', null).default(''),
+  paymentMethod: Joi.string().valid('bank_transfer', 'cash', 'giro', 'virtual_account').default('bank_transfer'),
+  bankAccountId: objectId.allow(null, '').optional(),
+  notes: Joi.string().trim().max(500).allow('', null).default(''),
+  items: Joi.array().items(
+    Joi.object({
+      sourceType: Joi.string().valid('vendor_bill', 'expense', 'cash_advance', 'tax_payment', 'other').required(),
+      sourceId: objectId.allow(null, '').optional(),
+      referenceNumber: Joi.string().trim().max(60).allow('', null).default(''),
+      accountId: objectId.allow(null, '').optional(),
+      description: Joi.string().trim().min(2).max(300).required(),
+      amount: Joi.number().min(1).required(),
+    }),
+  ).min(1).required(),
+})
+
+const payPaymentVoucherSchema = Joi.object({
+  transferReference: Joi.string().trim().min(2).max(100).required(),
+  paymentDate: Joi.date().iso().optional(),
+  bankAccountId: objectId.allow(null, '').optional(),
+  transferReceiptUrl: Joi.string().trim().max(500).allow('', null).default(null),
+})
+
 module.exports = {
   idParamSchema,
   projectIdParamSchema,
@@ -373,4 +400,6 @@ module.exports = {
   createFixedAssetSchema,
   depreciateFixedAssetsSchema,
   disposeFixedAssetSchema,
+  createPaymentVoucherSchema,
+  payPaymentVoucherSchema,
 }

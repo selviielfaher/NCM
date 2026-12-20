@@ -1,5 +1,6 @@
 <script setup>
 import coreService from '@/services/core.service'
+import projectService from '@/services/project.service'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
@@ -128,6 +129,24 @@ const loadNotifications = async () => {
           time: 'Aktif',
           isSeen: false,
           to: '/finance/cash-advances',
+        })
+      }
+    }
+
+    if (authStore.can('project:project:create')) {
+      const leadRes = await projectService.getPendingLeads()
+      const pendingLeads = leadRes.data || []
+      if (pendingLeads.length > 0) {
+        const first = pendingLeads[0]
+        items.push({
+          id: 'pending-project-leads',
+          icon: 'tabler-briefcase-2',
+          color: 'success',
+          title: `${pendingLeads.length} Deal Won Siap Dibuatkan Proyek`,
+          subtitle: `${first.title}${first.clientId?.companyName ? ` (${first.clientId.companyName})` : ''} — Klik untuk buat proyek`,
+          time: 'Perlu Tindakan',
+          isSeen: false,
+          to: '/project/projects',
         })
       }
     }

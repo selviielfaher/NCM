@@ -3,6 +3,9 @@ import api, { API_BASE_URL } from '@/utils/api'
 
 export const projectService = {
   // Projects
+  getPendingLeads() {
+    return api.get('/project/pending-leads').then(res => res.data)
+  },
   getProjects(params) {
     return api.get('/project/projects', { params }).then(res => res.data)
   },

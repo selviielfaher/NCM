@@ -14,6 +14,11 @@ const ctx = req => ({
 })
 
 // ---- Projects ----
+const listPendingLeads = asyncHandler(async (req, res) => {
+  const data = await projectService.listPendingProjectLeads()
+  return sendSuccess(res, { data })
+})
+
 const listProjects = asyncHandler(async (req, res) => {
   const { items, meta } = await projectService.listProjects(req.query, req.user)
   return sendSuccess(res, { message: 'Daftar proyek berhasil diambil', data: items, meta })
@@ -185,6 +190,7 @@ const exportBastPdf = asyncHandler(async (req, res) => {
 })
 
 module.exports = {
+  listPendingLeads,
   listProjects,
   getProjectById,
   createProject,

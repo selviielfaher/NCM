@@ -32,6 +32,7 @@ const router = express.Router()
 router.use(verifyToken)
 
 // Projects
+router.get('/pending-leads', requirePermission('project:project:create'), ctrl.listPendingLeads)
 router.get('/projects', requirePermission('project:project:read'), ctrl.listProjects)
 router.get('/projects/:id', requirePermission('project:project:read'), validate(idParamSchema, 'params'), ctrl.getProjectById)
 router.post('/projects', requirePermission('project:project:create'), validate(createProjectSchema), ctrl.createProject)

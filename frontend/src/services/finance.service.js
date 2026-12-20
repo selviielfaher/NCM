@@ -243,6 +243,29 @@ export const financeService = {
   disposeFixedAsset(id, payload) {
     return api.post(`/finance/fixed-assets/${id}/dispose`, payload).then(res => res.data)
   },
+
+  // Payment Vouchers
+  getPayablePool() {
+    return api.get('/finance/payment-vouchers/pool').then(res => res.data)
+  },
+  getPaymentVouchers(params) {
+    return api.get('/finance/payment-vouchers', { params }).then(res => res.data)
+  },
+  createPaymentVoucher(payload) {
+    return api.post('/finance/payment-vouchers', payload).then(res => res.data)
+  },
+  approvePaymentVoucher(id) {
+    return api.post(`/finance/payment-vouchers/${id}/approve`).then(res => res.data)
+  },
+  rejectPaymentVoucher(id, payload = {}) {
+    return api.post(`/finance/payment-vouchers/${id}/reject`, payload).then(res => res.data)
+  },
+  payPaymentVoucher(id, payload) {
+    return api.post(`/finance/payment-vouchers/${id}/pay`, payload).then(res => res.data)
+  },
+  downloadPaymentVoucherPdf(id) {
+    return api.get(`/finance/payment-vouchers/${id}/pdf`, { responseType: 'blob' })
+  },
 }
 
 export default financeService
