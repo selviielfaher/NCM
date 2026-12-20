@@ -1,5 +1,6 @@
 const PDFDocument = require('pdfkit')
 const ExcelJS = require('exceljs')
+const { pipeWithLetterhead } = require('../../utils/pdfLetterhead')
 
 const formatDateId = value => {
   if (!value)
@@ -133,16 +134,16 @@ const streamReportsPdf = (res, { reports, compliance, filters = {} }) => {
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="laporan-divisi-${stamp}.pdf"`)
 
-  const doc = new PDFDocument({ size: 'A4', margin: 40 })
-  doc.pipe(res)
+  const doc = new PDFDocument({ size: 'A4', margins: { top: 108, bottom: 75, left: 40, right: 40 } })
+  pipeWithLetterhead(doc, res)
 
-  // Header
-  doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827').text('NIRTARA — REKAP LAPORAN KERJA DIVISI', 40, 40)
+  // Header di bawah kop surat
+  doc.fontSize(15).font('Helvetica-Bold').fillColor('#111827').text('REKAP LAPORAN KERJA DIVISI', 40, 108)
   doc.fontSize(9).font('Helvetica').fillColor('#6B7280')
-    .text(`Dicetak: ${formatDateId(new Date())} | Filter Divisi: ${filters.department ? filters.department.toUpperCase() : 'SEMUA'} | Tipe: ${filters.reportType ? filters.reportType.toUpperCase() : 'SEMUA'}`, 40, 62)
+    .text(`Dicetak: ${formatDateId(new Date())} | Filter Divisi: ${filters.department ? filters.department.toUpperCase() : 'SEMUA'} | Tipe: ${filters.reportType ? filters.reportType.toUpperCase() : 'SEMUA'}`, 40, 128)
 
-  doc.moveTo(40, 78).lineTo(555, 78).strokeColor('#D1D5DB').stroke()
-  let y = 90
+  doc.moveTo(40, 144).lineTo(555, 144).strokeColor('#D1D5DB').stroke()
+  let y = 156
 
   // Compliance Summary Box (jika ada)
   if (compliance && compliance.summary) {
@@ -158,9 +159,9 @@ const streamReportsPdf = (res, { reports, compliance, filters = {} }) => {
     y += 20
 
     for (const d of compliance.departments) {
-      if (y > 750) {
+      if (y > 690) {
         doc.addPage()
-        y = 40
+        y = 108
       }
       doc.fontSize(8.5).font('Helvetica').fillColor('#4B5563').text(
         `• ${String(d.department).toUpperCase()}: ${d.submittedCount}/${d.totalEmployees} submit (${d.complianceRate}%), ${d.reviewedCount} direview, ${d.missingCount} belum lapor`,
@@ -183,9 +184,9 @@ const streamReportsPdf = (res, { reports, compliance, filters = {} }) => {
   }
 
   for (const r of reports) {
-    if (y > 680) {
+    if (y > 650) {
       doc.addPage()
-      y = 40
+      y = 108
     }
 
     const empName = r.employeeId?.fullName || '-'

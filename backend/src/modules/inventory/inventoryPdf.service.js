@@ -2,6 +2,7 @@ const PDFDocument = require('pdfkit')
 const QRCode = require('qrcode')
 const bwipjs = require('bwip-js')
 const env = require('../../config/env')
+const { pipeWithLetterhead } = require('../../utils/pdfLetterhead')
 
 const generateBarcodePng = text => bwipjs.toBuffer({
   bcid: 'code128',
@@ -33,38 +34,34 @@ const streamPurchaseOrderPdf = (res, po) => {
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`)
 
-  const doc = new PDFDocument({ size: 'A4', margin: 45 })
-  doc.pipe(res)
+  const doc = new PDFDocument({ size: 'A4', margins: { top: 108, bottom: 75, left: 45, right: 45 } })
+  pipeWithLetterhead(doc, res)
 
   const supplier = po.supplierId || {}
   const warehouse = po.warehouseId || {}
 
-  doc.fontSize(18).font('Helvetica-Bold').fillColor('#111827').text('NIRTARA', 45, 45)
-  doc.fontSize(9).font('Helvetica').fillColor('#6B7280')
-    .text('NIRTARA Company Management — Purchase Order Resmi', 45, 67)
-
   doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827')
-    .text('PURCHASE ORDER', 340, 45, { align: 'right', width: 210 })
+    .text('PURCHASE ORDER', 45, 108)
   doc.fontSize(10).font('Helvetica').fillColor('#374151')
-    .text(`No: ${po.poNumber}`, 340, 66, { align: 'right', width: 210 })
-    .text(`Tanggal: ${formatDateId(po.orderDate)}`, 340, 80, { align: 'right', width: 210 })
-    .text(`Est. Tiba: ${formatDateId(po.expectedDate)}`, 340, 94, { align: 'right', width: 210 })
+    .text(`No: ${po.poNumber}`, 340, 108, { align: 'right', width: 210 })
+    .text(`Tanggal: ${formatDateId(po.orderDate)}`, 340, 122, { align: 'right', width: 210 })
+    .text(`Est. Tiba: ${formatDateId(po.expectedDate)}`, 340, 136, { align: 'right', width: 210 })
 
-  doc.moveTo(45, 115).lineTo(550, 115).strokeColor('#D1D5DB').stroke()
+  doc.moveTo(45, 154).lineTo(550, 154).strokeColor('#D1D5DB').stroke()
 
-  doc.fontSize(9).font('Helvetica-Bold').fillColor('#6B7280').text('SUPPLIER:', 45, 128)
-  doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827').text(supplier.name || '-', 45, 142)
+  doc.fontSize(9).font('Helvetica-Bold').fillColor('#6B7280').text('SUPPLIER:', 45, 166)
+  doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827').text(supplier.name || '-', 45, 180)
   doc.fontSize(9).font('Helvetica').fillColor('#374151')
-    .text(supplier.address || '-', 45, 158, { width: 250 })
-    .text(`PIC: ${supplier.contactPerson || '-'} | Telp: ${supplier.phone || '-'}`, 45, 184)
+    .text(supplier.address || '-', 45, 196, { width: 250 })
+    .text(`PIC: ${supplier.contactPerson || '-'} | Telp: ${supplier.phone || '-'}`, 45, 222)
 
-  doc.fontSize(9).font('Helvetica-Bold').fillColor('#6B7280').text('KIRIM KE GUDANG:', 330, 128)
-  doc.fontSize(10).font('Helvetica-Bold').fillColor('#111827').text(`${warehouse.name || '-'} (${warehouse.code || ''})`, 330, 142)
+  doc.fontSize(9).font('Helvetica-Bold').fillColor('#6B7280').text('KIRIM KE GUDANG:', 330, 166)
+  doc.fontSize(10).font('Helvetica-Bold').fillColor('#111827').text(`${warehouse.name || '-'} (${warehouse.code || ''})`, 330, 180)
   doc.fontSize(9).font('Helvetica').fillColor('#374151')
-    .text(warehouse.address || '-', 330, 158, { width: 220 })
-    .text(`TOP: ${supplier.paymentTermsDays ?? 30} Hari`, 330, 184)
+    .text(warehouse.address || '-', 330, 196, { width: 220 })
+    .text(`TOP: ${supplier.paymentTermsDays ?? 30} Hari`, 330, 222)
 
-  let y = 215
+  let y = 246
   doc.rect(45, y, 505, 22).fill('#F3F4F6')
   doc.fillColor('#111827').font('Helvetica-Bold').fontSize(9)
     .text('No', 52, y + 6, { width: 25 })

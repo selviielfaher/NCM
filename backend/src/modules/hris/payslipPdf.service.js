@@ -1,9 +1,10 @@
 const PDFDocument = require('pdfkit')
+const { pipeWithLetterhead } = require('../../utils/pdfLetterhead')
 
 const fmtRp = val => `Rp ${Number(val || 0).toLocaleString('id-ID')}`
 
 const streamPayslipPdf = (res, item) => {
-  const doc = new PDFDocument({ size: 'A4', margin: 45 })
+  const doc = new PDFDocument({ size: 'A4', margins: { top: 108, bottom: 75, left: 45, right: 45 } })
   const emp = item.employeeId || {}
   const pr = item.payrollId || {}
 
@@ -12,19 +13,18 @@ const streamPayslipPdf = (res, item) => {
     'Content-Disposition',
     `attachment; filename="Slip-Gaji-${emp.employeeNumber || 'EMP'}-${pr.period || 'period'}.pdf"`,
   )
-  doc.pipe(res)
+  pipeWithLetterhead(doc, res)
 
-  // Header
-  doc.fontSize(18).font('Helvetica-Bold').fillColor('#1E293B').text('PT NIRTARA', 45, 45)
-  doc.fontSize(10).font('Helvetica').fillColor('#475569').text('SLIP GAJI KARYAWAN (CONFIDENTIAL)', 45, 68)
+  // Header di bawah kop surat
+  doc.fontSize(14).font('Helvetica-Bold').fillColor('#1E293B').text('SLIP GAJI KARYAWAN (CONFIDENTIAL)', 45, 108)
   doc.fontSize(10).font('Helvetica-Bold').fillColor('#0F172A')
-    .text(`Periode: ${pr.period || '-'}`, 350, 48, { align: 'right', width: 200 })
-  doc.font('Helvetica').text(`No. Batch: ${pr.payrollNumber || '-'}`, 350, 64, { align: 'right', width: 200 })
+    .text(`Periode: ${pr.period || '-'}`, 350, 108, { align: 'right', width: 200 })
+  doc.font('Helvetica').text(`No. Batch: ${pr.payrollNumber || '-'}`, 350, 124, { align: 'right', width: 200 })
 
-  doc.moveTo(45, 90).lineTo(550, 90).strokeColor('#CBD5E1').stroke()
+  doc.moveTo(45, 144).lineTo(550, 144).strokeColor('#CBD5E1').stroke()
 
   // Info Karyawan
-  let y = 105
+  let y = 158
   doc.fontSize(10).font('Helvetica-Bold').fillColor('#0F172A').text('Informasi Karyawan', 45, y)
   y += 18
   doc.font('Helvetica').fillColor('#334155')

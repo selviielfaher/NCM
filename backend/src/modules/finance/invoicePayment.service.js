@@ -60,9 +60,10 @@ const listInvoices = async query => {
 
 const getInvoiceById = async id => {
   const inv = await Invoice.findOne({ _id: id, isDeleted: false })
-    .populate('clientId', 'code companyName billingAddress city phone email npwp')
-    .populate('projectId', 'projectNumber name clientPoNumber')
+    .populate('clientId', 'code companyName billingAddress city phone email picName picPhone picEmail npwp')
+    .populate('projectId', 'projectNumber name clientPoNumber contractValue')
     .populate('milestoneId', 'title')
+    .populate('createdBy', 'name')
     .populate('createdBy', 'name')
     .lean()
   if (!inv)

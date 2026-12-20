@@ -4,12 +4,13 @@ const PDFDocument = require('pdfkit')
 const { PDFDocument: PdfLibDocument } = require('pdf-lib')
 const env = require('../../config/env')
 const logger = require('../../utils/logger')
+const { applyLetterheadToBuffer } = require('../../utils/pdfLetterhead')
 
 const PAGE_W = 595.28
 const PAGE_H = 841.89
 const MARGIN_X = 48
 const CONTENT_W = PAGE_W - MARGIN_X * 2 // 499.28
-const LETTER_TOP_Y = 122
+const LETTER_TOP_Y = 138
 const LETTER_BOTTOM_Y = 768
 
 const COMPANY = {
@@ -190,94 +191,15 @@ const drawTopRightCircuit = (doc, colorful = true) => {
   doc.restore()
 }
 
-const drawLetterHeader = (doc, { isFirstPage, dateStr, docNumber }) => {
-  drawNirtaraLogo(doc, MARGIN_X, 34, 42)
-  drawTopRightCircuit(doc, isFirstPage)
-
+const drawLetterHeader = (doc, { dateStr, docNumber }) => {
   doc.save()
   doc.font('Helvetica').fontSize(9.2).fillColor(COLORS.textDark)
-    .text(dateStr, 250, 92, { width: 120, align: 'right', lineBreak: false })
-    .text(`No: ${docNumber}`, 378, 92, { width: 170, align: 'right', lineBreak: false })
+    .text(dateStr, 250, 114, { width: 120, align: 'right', lineBreak: false })
+    .text(`No: ${docNumber}`, 378, 114, { width: 170, align: 'right', lineBreak: false })
   doc.restore()
 }
 
-const drawLetterFooter = (doc, { isFirstPage }) => {
-  const yTop = PAGE_H - 54
-  doc.save()
-
-  doc.rect(0, PAGE_H - 12, PAGE_W, 12).fill(COLORS.greenMid)
-
-  if (isFirstPage) {
-    doc.polygon(
-      [0, yTop],
-      [212, yTop],
-      [246, PAGE_H - 12],
-      [0, PAGE_H - 12],
-    ).fill(COLORS.greenDark)
-
-    doc.polygon(
-      [536, yTop + 14],
-      [564, PAGE_H - 12],
-      [PAGE_W, PAGE_H - 12],
-      [PAGE_W, yTop + 14],
-    ).fill(COLORS.greenBright)
-
-    doc.polygon(
-      [554, yTop + 2],
-      [PAGE_W, yTop + 2],
-      [PAGE_W, yTop + 22],
-      [540, yTop + 22],
-    ).fill(COLORS.amber)
-
-    doc.font('Helvetica').fontSize(8.2).fillColor('#FFFFFF')
-      .text(COMPANY.addressLine1, 22, yTop + 11, { width: 190, lineBreak: false })
-      .text(COMPANY.addressLine2, 22, yTop + 23, { width: 190, lineBreak: false })
-
-    doc.circle(272, yTop + 18, 6.5).fill(COLORS.greenDark)
-    doc.font('Helvetica-Bold').fontSize(6.5).fillColor('#FFFFFF').text('W', 268.6, yTop + 15.2, { lineBreak: false })
-    doc.font('Helvetica').fontSize(8.6).fillColor(COLORS.greenDark)
-      .text(COMPANY.website, 283, yTop + 14, { lineBreak: false })
-
-    doc.circle(418, yTop + 18, 6.5).fill(COLORS.greenDark)
-    doc.font('Helvetica-Bold').fontSize(6.5).fillColor('#FFFFFF').text('T', 415.7, yTop + 15.2, { lineBreak: false })
-    doc.font('Helvetica').fontSize(8.6).fillColor(COLORS.greenDark)
-      .text(COMPANY.phone, 429, yTop + 14, { lineBreak: false })
-  } else {
-    doc.polygon(
-      [0, yTop],
-      [205, yTop],
-      [238, PAGE_H - 12],
-      [0, PAGE_H - 12],
-    ).fill(COLORS.greenDark)
-
-    doc.polygon(
-      [212, yTop + 14],
-      [350, yTop + 14],
-      [318, PAGE_H - 12],
-      [238, PAGE_H - 12],
-    ).fill(COLORS.amber)
-
-    doc.polygon(
-      [350, yTop + 14],
-      [462, yTop + 14],
-      [430, PAGE_H - 12],
-      [318, PAGE_H - 12],
-    ).fill(COLORS.greenSoft)
-
-    doc.polygon(
-      [462, yTop + 14],
-      [PAGE_W, yTop + 14],
-      [PAGE_W, PAGE_H - 12],
-      [430, PAGE_H - 12],
-    ).fill(COLORS.greenMid)
-
-    doc.font('Helvetica').fontSize(8.2).fillColor('#FFFFFF')
-      .text(COMPANY.addressLine1, 22, yTop + 11, { width: 185, lineBreak: false })
-      .text(COMPANY.addressLine2, 22, yTop + 23, { width: 185, lineBreak: false })
-  }
-
-  doc.restore()
-}
+const drawLetterFooter = () => {}
 
 const drawQuotationTableHeader = (doc, y) => {
   const colNoX = MARGIN_X
@@ -369,7 +291,7 @@ const renderOfferingLetterBuffer = quotation =>
     const primaryContact = (client.contacts || []).find(c => c.isPrimary) || (client.contacts || [])[0] || null
 
     const docCity = quotation.documentCity || COMPANY.defaultCity
-    const dateStr = `${docCity}, ${formatIsoDate(quotation.issueDate)};`
+    const dateStr = `${docCity}, ${formatIsoDate(new Date())};`
     const docNumber = quotation.quotationNumber || '-'
 
     const attentionTo = quotation.attentionTo || primaryContact?.name || ''
@@ -665,7 +587,7 @@ const renderOfferingLetterBuffer = quotation =>
 
       doc.save()
       doc.font('Helvetica').fontSize(9).fillColor(COLORS.textLight)
-        .text(label, MARGIN_X, 92, { lineBreak: false })
+        .text(label, MARGIN_X, 114, { lineBreak: false })
       doc.restore()
     }
 
@@ -685,7 +607,8 @@ const mergeWithAttachmentPdf = async (letterBuffer, attachmentPath) => {
 }
 
 const buildQuotationPdfBuffer = async (quotation, options = {}) => {
-  const letterBuffer = await renderOfferingLetterBuffer(quotation)
+  const rawLetterBuffer = await renderOfferingLetterBuffer(quotation)
+  const letterBuffer = await applyLetterheadToBuffer(rawLetterBuffer)
 
   const shouldIncludeSolution = options.includeSolution !== undefined
     ? options.includeSolution

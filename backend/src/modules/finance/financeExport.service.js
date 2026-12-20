@@ -1,7 +1,12 @@
 const PDFDocument = require('pdfkit')
 const ExcelJS = require('exceljs')
+const QRCode = require('qrcode')
 
 const formatIdr = amount => `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(Number(amount) || 0))}`
+
+const formatCommaNumber = amount => new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 0,
+}).format(Math.round(Number(amount) || 0))
 
 const formatDateId = value => {
   if (!value)
@@ -13,80 +18,246 @@ const formatDateId = value => {
   }).format(new Date(value))
 }
 
-const streamInvoicePdf = (res, inv) => {
+const formatDayDateDmy = value => {
+  const d = value ? new Date(value) : new Date()
+  const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+  const dayName = days[d.getDay()]
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const yyyy = d.getFullYear()
+  return `${dayName}, ${dd}-${mm}-${yyyy}`
+}
+
+const terbilangCore = num => {
+  const n = Math.floor(Math.abs(Number(num) || 0))
+  const satuan = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas']
+  if (n < 12)
+    return satuan[n]
+  if (n < 20)
+    return `${satuan[n - 10]} Belas`
+  if (n < 100)
+    return `${satuan[Math.floor(n / 10)]}Puluh${n % 10 ? ` ${satuan[n % 10]}` : ''}`
+  if (n < 200)
+    return `Seratus${n % 100 ? ` ${terbilangCore(n - 100)}` : ''}`
+  if (n < 1000)
+    return `${satuan[Math.floor(n / 100)]}Ratus${n % 100 ? ` ${terbilangCore(n % 100)}` : ''}`
+  if (n < 2000)
+    return `Seribu${n % 1000 ? ` ${terbilangCore(n - 1000)}` : ''}`
+  if (n < 1000000)
+    return `${terbilangCore(Math.floor(n / 1000))} Ribu${n % 1000 ? ` ${terbilangCore(n % 1000)}` : ''}`
+  if (n < 1000000000)
+    return `${terbilangCore(Math.floor(n / 1000000))} Juta${n % 1000000 ? ` ${terbilangCore(n % 1000000)}` : ''}`
+  if (n < 1000000000000)
+    return `${terbilangCore(Math.floor(n / 1000000000))} Miliar${n % 1000000000 ? ` ${terbilangCore(n % 1000000000)}` : ''}`
+  return `${terbilangCore(Math.floor(n / 1000000000000))} Triliun${n % 1000000000000 ? ` ${terbilangCore(n % 1000000000000)}` : ''}`
+}
+
+const formatTerbilang = amount => {
+  const n = Math.round(Number(amount) || 0)
+  if (n <= 0)
+    return '# Nol Rupiah #'
+  return `# ${terbilangCore(n).replace(/\s+/g, ' ').trim()} Rupiah #`
+}
+
+const streamInvoicePdf = async (res, inv) => {
+  const isDraft = inv.status === 'draft'
   const safeName = `${inv.invoiceNumber.replace(/[/\\?%*:|"<>]/g, '-')}.pdf`
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`)
 
-  const doc = new PDFDocument({ size: 'A4', margin: 45 })
+  const qrPayload = JSON.stringify({
+    doc: isDraft ? 'PROFORMA_INVOICE' : 'INVOICE',
+    number: inv.invoiceNumber,
+    total: inv.grandTotal,
+    client: inv.clientId?.companyName || '',
+  })
+  const qrBuffer = await QRCode.toBuffer(qrPayload, { width: 120, margin: 1 })
+
+  const doc = new PDFDocument({ size: 'A4', margin: 36 })
   doc.pipe(res)
 
   const client = inv.clientId || {}
   const project = inv.projectId || {}
+  const milestone = inv.milestoneId || {}
+  const signerName = 'Sony Nirwanto'
+  const dateLabel = formatDayDateDmy(inv.issueDate || new Date())
+  const dpp = Math.max(0, Number(inv.subtotal || 0) - Number(inv.discountAmount || 0))
+  const contractValue = Number(project.contractValue || 0) || dpp
+  const pctLabel = contractValue > 0 ? `${((dpp / contractValue) * 100).toFixed(2)} %` : '100.00 %'
+  const terbilangText = formatTerbilang(inv.grandTotal)
 
-  doc.fontSize(18).font('Helvetica-Bold').fillColor('#111827').text('NIRTARA', 45, 45)
-  doc.fontSize(9).font('Helvetica').fillColor('#6B7280').text('NIRTARA Company Management — Tagihan Resmi (AR)', 45, 67)
+  // =========================================================================
+  // BAGIAN ATAS: PROFORMA INVOICE / INVOICE
+  // =========================================================================
+  const invTitle = isDraft ? 'PROFORMA INVOICE' : 'INVOICE'
+  doc.fontSize(15).font('Helvetica').fillColor('#111827')
+    .text(invTitle, 170, 28, { width: 255, align: 'center' })
+  doc.moveTo(215, 48).lineTo(380, 48).strokeColor('#374151').lineWidth(0.8).stroke()
+  doc.fontSize(9).font('Helvetica').fillColor('#111827')
+    .text(dateLabel, 170, 52, { width: 255, align: 'center' })
 
-  doc.fontSize(18).font('Helvetica-Bold').fillColor('#111827').text('INVOICE', 350, 45, { align: 'right', width: 200 })
-  doc.fontSize(10).font('Helvetica').fillColor('#374151')
-    .text(`No: ${inv.invoiceNumber}`, 350, 68, { align: 'right', width: 200 })
-    .text(`Tanggal: ${formatDateId(inv.issueDate)}`, 350, 82, { align: 'right', width: 200 })
-    .text(`Jatuh Tempo: ${formatDateId(inv.dueDate)}`, 350, 96, { align: 'right', width: 200 })
+  // Nomor di kanan atas
+  doc.fontSize(8.5).font('Helvetica').fillColor('#111827')
+    .text('Nomor', 440, 34, { width: 118, align: 'center' })
+  doc.moveTo(440, 48).lineTo(558, 48).strokeColor('#374151').lineWidth(0.8).stroke()
+  doc.fontSize(9).font('Helvetica').fillColor('#111827')
+    .text(inv.invoiceNumber, 440, 52, { width: 118, align: 'center' })
 
-  doc.moveTo(45, 118).lineTo(550, 118).strokeColor('#D1D5DB').stroke()
-
-  doc.fontSize(9).font('Helvetica-Bold').fillColor('#6B7280').text('DITAGIHKAN KEPADA:', 45, 130)
-  doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827').text(client.companyName || '-', 45, 144)
-  doc.fontSize(9).font('Helvetica').fillColor('#374151')
-    .text(client.billingAddress || '-', 45, 160, { width: 260 })
-    .text(`NPWP: ${client.npwp || '-'}`, 45, 186)
-
-  if (project.projectNumber) {
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#6B7280').text('REFERENSI PROYEK:', 330, 130)
-    doc.fontSize(9).font('Helvetica').fillColor('#374151')
-      .text(`${project.projectNumber} — ${project.name}`, 330, 144, { width: 220 })
-      .text(`No. PO Klien: ${project.clientPoNumber || '-'}`, 330, 170, { width: 220 })
-  }
-
-  let y = 215
-  doc.rect(45, y, 505, 22).fill('#F3F4F6')
-  doc.fillColor('#111827').font('Helvetica-Bold').fontSize(9)
-    .text('No', 52, y + 6, { width: 25 })
-    .text('Deskripsi', 80, y + 6, { width: 220 })
-    .text('Qty', 305, y + 6, { width: 45, align: 'right' })
-    .text('Harga Satuan', 355, y + 6, { width: 95, align: 'right' })
-    .text('Total', 455, y + 6, { width: 90, align: 'right' })
-
-  y += 28
-  doc.font('Helvetica').fontSize(9).fillColor('#1F2937')
-
-  for (let i = 0; i < (inv.items || []).length; i++) {
-    const item = inv.items[i]
-    doc.text(String(i + 1), 52, y, { width: 25 })
-    doc.text(item.description, 80, y, { width: 220 })
-    doc.text(String(item.qty), 305, y, { width: 45, align: 'right' })
-    doc.text(formatIdr(item.unitPrice), 355, y, { width: 95, align: 'right' })
-    doc.text(formatIdr(item.lineTotal), 455, y, { width: 90, align: 'right' })
-    y += 22
-    doc.moveTo(45, y - 4).lineTo(550, y - 4).strokeColor('#E5E7EB').stroke()
-  }
-
+  // Kepada Yth.
+  let y = 74
+  doc.fontSize(8).font('Helvetica-Oblique').fillColor('#374151').text('Kepada Yth.,', 36, y)
   y += 12
-  doc.text('Subtotal:', 335, y, { width: 115, align: 'right' }).text(formatIdr(inv.subtotal), 455, y, { width: 90, align: 'right' })
-  y += 16
+  doc.fontSize(9.5).font('Helvetica-Bold').fillColor('#111827').text(client.companyName || '-', 36, y, { width: 350 })
+  doc.fontSize(8.5).font('Helvetica').fillColor('#111827')
+    .text(`Phone: ${client.picPhone || client.phone || ''}`, 415, y, { width: 145 })
+  y += 13
+  doc.fontSize(8.5).font('Helvetica').fillColor('#111827')
+    .text(client.billingAddress || '-', 36, y, { width: 355 })
+  doc.text(`Email: ${client.picEmail || client.email || ''}`, 415, y, { width: 145 })
+
+  const tableTop = Math.max(doc.y + 8, 122)
+  const colX = [36, 98, 396, 478, 559] // 4 kolom: Jumlah, Uraian, Nilai Kontrak, Nilai Tagihan
+  const headerH = 26
+
+  doc.lineWidth(0.8).strokeColor('#111827')
+  doc.rect(colX[0], tableTop, colX[4] - colX[0], headerH).stroke()
+  for (let i = 1; i < 4; i++)
+    doc.moveTo(colX[i], tableTop).lineTo(colX[i], tableTop + headerH).stroke()
+
+  doc.fontSize(8.5).font('Helvetica').fillColor('#111827')
+    .text('Jumlah', colX[0], tableTop + 8, { width: colX[1] - colX[0], align: 'center' })
+    .text('Uraian', colX[1], tableTop + 8, { width: colX[2] - colX[1], align: 'center' })
+    .text('Nilai Kontrak\n( ID Rupiah )', colX[2], tableTop + 3, { width: colX[3] - colX[2], align: 'center' })
+    .text('Nilai Tagihan\n( ID Rupiah )', colX[3], tableTop + 3, { width: colX[4] - colX[3], align: 'center' })
+
+  const bodyTop = tableTop + headerH
+  let uY = bodyTop + 8
+  const projectHeadline = project.name
+    ? `${project.name}${project.clientPoNumber ? ` sesuai SPK/PO No. ${project.clientPoNumber}` : ''}`
+    : (inv.notes || 'Penagihan Pekerjaan')
+
+  doc.fontSize(8.5).font('Helvetica').fillColor('#111827')
+    .text(projectHeadline, colX[1] + 6, uY, { width: colX[2] - colX[1] - 12 })
+  uY = doc.y + 10
+
+  const itemSummary = (inv.items || []).map(it => `${it.description}${it.qty > 1 ? ` (x${it.qty})` : ''}`).join('; ')
+  const paymentNote = milestone.title
+    ? `${milestone.title}${inv.notes ? ` — ${inv.notes}` : ''}`
+    : (itemSummary || inv.notes || '-')
+
+  const rowValY = uY
+  doc.text(pctLabel, colX[0] + 4, rowValY, { width: colX[1] - colX[0] - 8, align: 'center' })
+  doc.text(paymentNote, colX[1] + 6, uY, { width: colX[2] - colX[1] - 12 })
+  doc.text(formatCommaNumber(contractValue), colX[2] + 4, rowValY, { width: colX[3] - colX[2] - 8, align: 'right' })
+  doc.text(formatCommaNumber(dpp), colX[3] + 4, rowValY, { width: colX[4] - colX[3] - 8, align: 'right' })
+  uY = doc.y + 10
+
   if (inv.discountAmount > 0) {
-    doc.text('Diskon:', 335, y, { width: 115, align: 'right' }).text(`- ${formatIdr(inv.discountAmount)}`, 455, y, { width: 90, align: 'right' })
-    y += 16
+    doc.text('Diskon', colX[1] + 6, uY, { width: colX[2] - colX[1] - 12, align: 'right' })
+    doc.text(`- ${formatCommaNumber(inv.discountAmount)}`, colX[3] + 4, uY, { width: colX[4] - colX[3] - 8, align: 'right' })
+    uY += 13
   }
-  doc.text(`PPN (${inv.taxPercent}%):`, 335, y, { width: 115, align: 'right' }).text(formatIdr(inv.taxAmount), 455, y, { width: 90, align: 'right' })
-  y += 16
+  doc.text(`PPN ${inv.taxPercent}%`, colX[1] + 6, uY, { width: colX[2] - colX[1] - 12, align: 'right' })
+  doc.text(formatCommaNumber(inv.taxAmount), colX[3] + 4, uY, { width: colX[4] - colX[3] - 8, align: 'right' })
+  uY += 13
   if (inv.pph23Amount > 0) {
-    doc.text(`Potongan PPh 23 (${inv.pph23Percent}%):`, 335, y, { width: 115, align: 'right' }).text(`- ${formatIdr(inv.pph23Amount)}`, 455, y, { width: 90, align: 'right' })
-    y += 16
+    doc.text(`Potongan PPh 23 (${inv.pph23Percent}%)`, colX[1] + 6, uY, { width: colX[2] - colX[1] - 12, align: 'right' })
+    doc.text(`- ${formatCommaNumber(inv.pph23Amount)}`, colX[3] + 4, uY, { width: colX[4] - colX[3] - 8, align: 'right' })
+    uY += 13
   }
-  doc.font('Helvetica-Bold').fontSize(10)
-    .text('GRAND TOTAL:', 335, y + 4, { width: 115, align: 'right' })
-    .text(formatIdr(inv.grandTotal), 455, y + 4, { width: 90, align: 'right' })
+  doc.font('Helvetica-Bold').text('Total', colX[1] + 6, uY, { width: colX[2] - colX[1] - 12, align: 'right' })
+  doc.text(formatCommaNumber(inv.grandTotal), colX[3] + 4, uY, { width: colX[4] - colX[3] - 8, align: 'right' })
+  uY += 16
+
+  const bodyH = Math.max(105, uY - bodyTop)
+  doc.rect(colX[0], bodyTop, colX[4] - colX[0], bodyH).stroke()
+  for (let i = 1; i < 4; i++)
+    doc.moveTo(colX[i], bodyTop).lineTo(colX[i], bodyTop + bodyH).stroke()
+
+  // Terbilang
+  y = bodyTop + bodyH + 6
+  doc.fontSize(7.5).font('Helvetica-Oblique').fillColor('#374151').text('terbilang:', 36, y)
+  y += 10
+  doc.fontSize(8.5).font('Helvetica-BoldOblique').fillColor('#111827')
+    .text(terbilangText, 55, y, { width: 500 })
+
+  // Cara Pembayaran, QR, Tanda Tangan
+  y = doc.y + 8
+  doc.fontSize(8).font('Helvetica').fillColor('#111827').text('Cara Pembayaran :', 36, y)
+  doc.text('Hormat kami,', 445, y, { width: 112, align: 'center' })
+
+  const cashY = y + 12
+  doc.fontSize(8).font('Helvetica').text('C A S H / C H E Q U E / G I R O', 36, cashY)
+  doc.moveTo(36, cashY + 4).lineTo(175, cashY + 4).strokeColor('#111827').lineWidth(0.7).stroke()
+
+  doc.text('T R A N S F E R / Q R I S', 36, cashY + 12)
+  doc.text('Bank   : M A N D I R I', 36, cashY + 24)
+  doc.text('a/c    : 133-00-33-0000-35', 36, cashY + 35)
+  doc.text('a/n    : PT NIRWANA TIRTA NUSANTARA ( NIRTARA )', 36, cashY + 46)
+
+  doc.image(qrBuffer, 325, y + 4, { width: 64, height: 64 })
+
+  doc.moveTo(445, y + 60).lineTo(557, y + 60).strokeColor('#374151').lineWidth(0.8).stroke()
+  doc.fontSize(8.5).font('Helvetica').text(signerName, 445, y + 64, { width: 112, align: 'center' })
+
+  // =========================================================================
+  // GARIS POTONG TENGAH
+  // =========================================================================
+  const cutY = 432
+  doc.save()
+  doc.dash(4, { space: 4 })
+  doc.moveTo(20, cutY).lineTo(575, cutY).strokeColor('#9CA3AF').lineWidth(0.8).stroke()
+  doc.restore()
+
+  // =========================================================================
+  // BAGIAN BAWAH: DRAFT KUITANSI / KUITANSI
+  // =========================================================================
+  const kTitle = isDraft ? 'DRAFT KUITANSI' : 'KUITANSI'
+  doc.fontSize(14).font('Helvetica').fillColor('#111827')
+    .text(kTitle, 170, cutY + 20, { width: 255, align: 'center' })
+
+  doc.fontSize(8.5).font('Helvetica').fillColor('#111827')
+    .text('Nomor', 440, cutY + 16, { width: 118, align: 'center' })
+  doc.moveTo(440, cutY + 29).lineTo(558, cutY + 29).strokeColor('#374151').lineWidth(0.8).stroke()
+  doc.fontSize(9).font('Helvetica').text(inv.invoiceNumber, 440, cutY + 33, { width: 118, align: 'center' })
+
+  let ky = cutY + 46
+  doc.fontSize(8).font('Helvetica-Oblique').fillColor('#374151').text('Sudah terima dari:', 36, ky)
+  ky += 12
+  doc.fontSize(9.5).font('Helvetica-Bold').fillColor('#111827').text(client.companyName || '-', 36, ky, { width: 520 })
+  ky += 13
+  doc.fontSize(8.5).font('Helvetica').fillColor('#111827').text(client.billingAddress || '-', 36, ky, { width: 520 })
+
+  ky = Math.max(doc.y + 8, cutY + 90)
+  doc.rect(36, ky, 523, 24).strokeColor('#374151').lineWidth(0.8).stroke()
+  doc.fontSize(11).font('Helvetica').fillColor('#111827').text('IDR', 46, ky + 6)
+  doc.fontSize(11).font('Helvetica-Bold').text(formatCommaNumber(inv.grandTotal), 200, ky + 6, { width: 350, align: 'right' })
+
+  ky += 30
+  doc.fontSize(7.5).font('Helvetica-Oblique').fillColor('#374151').text('terbilang:', 36, ky)
+  ky += 10
+  doc.fontSize(8.5).font('Helvetica-BoldOblique').fillColor('#111827').text(terbilangText, 55, ky, { width: 500 })
+
+  ky = doc.y + 10
+  doc.moveTo(36, ky).lineTo(559, ky).strokeColor('#374151').lineWidth(0.8).stroke()
+  ky += 5
+  doc.fontSize(8).font('Helvetica-Oblique').fillColor('#111827')
+    .text(`Untuk ${paymentNote}:`, 36, ky, { width: 520 })
+  ky = doc.y + 2
+  doc.fontSize(8.5).font('Helvetica').text(projectHeadline, 48, ky, { width: 508 })
+
+  const bottomY = Math.max(doc.y + 14, 700)
+  doc.image(qrBuffer, 36, bottomY, { width: 72, height: 72 })
+
+  doc.fontSize(8.5).font('Helvetica').fillColor('#111827')
+    .text(dateLabel, 445, bottomY, { width: 112, align: 'center' })
+  if (isDraft) {
+    doc.fontSize(8).font('Helvetica-Oblique').fillColor('#6B7280')
+      .text('materai 10.000', 445, bottomY + 34, { width: 112, align: 'center' })
+  }
+  doc.moveTo(445, bottomY + 66).lineTo(557, bottomY + 66).strokeColor('#374151').lineWidth(0.8).stroke()
+  doc.fontSize(8.5).font('Helvetica').fillColor('#111827')
+    .text(signerName, 445, bottomY + 70, { width: 112, align: 'center' })
 
   doc.end()
 }

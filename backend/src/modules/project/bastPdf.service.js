@@ -1,4 +1,5 @@
 const PDFDocument = require('pdfkit')
+const { pipeWithLetterhead } = require('../../utils/pdfLetterhead')
 
 const formatDateId = value => {
   if (!value)
@@ -15,24 +16,16 @@ const streamBastPdf = (res, bast) => {
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`)
 
-  const doc = new PDFDocument({ size: 'A4', margin: 50 })
-  doc.pipe(res)
+  const doc = new PDFDocument({ size: 'A4', margins: { top: 112, bottom: 75, left: 50, right: 50 } })
+  pipeWithLetterhead(doc, res)
 
   const project = bast.projectId || {}
   const client = project.clientId || {}
   const pm = project.pmId || {}
 
-  // Kop Surat
-  doc.fontSize(18).font('Helvetica-Bold').fillColor('#111827').text('NIRTARA', 50, 45)
-  doc.fontSize(9).font('Helvetica').fillColor('#6B7280')
-    .text('NIRTARA Company Management — Berita Acara Serah Terima Pekerjaan', 50, 67)
-
-  doc.moveTo(50, 86).lineTo(545, 86).strokeColor('#1F2937').lineWidth(1.5).stroke()
-
-  // Judul BAST
-  doc.moveDown(1.5)
+  // Judul BAST (di bawah kop surat)
   doc.fontSize(14).font('Helvetica-Bold').fillColor('#111827')
-    .text('BERITA ACARA SERAH TERIMA (BAST)', { align: 'center' })
+    .text('BERITA ACARA SERAH TERIMA (BAST)', 50, 112, { align: 'center' })
   doc.fontSize(10).font('Helvetica').fillColor('#374151')
     .text(`Nomor: ${bast.bastNumber}`, { align: 'center' })
     .text(`Jenis: ${bast.isFinal ? 'BAST Final (Serah Terima Akhir)' : 'BAST Parsial / Tahap'}`, { align: 'center' })

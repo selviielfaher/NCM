@@ -56,7 +56,8 @@ export const initConfigStore = () => {
       : configStore.theme
 
     vuetifyTheme.change(themetoUpdate)
-  })
+    localStorage.setItem('vuexy-initial-loader-bg', themetoUpdate === 'dark' ? '#25293C' : '#FFFFFF')
+  }, { immediate: true })
   onMounted(() => {
     if (configStore.theme === 'system')
       vuetifyTheme.change(userPreferredColorScheme.value)

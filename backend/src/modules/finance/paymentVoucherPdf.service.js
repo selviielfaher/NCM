@@ -1,4 +1,5 @@
 const PDFDocument = require('pdfkit')
+const { pipeWithLetterhead } = require('../../utils/pdfLetterhead')
 
 const formatIdr = amount => `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(Number(amount) || 0))}`
 
@@ -37,23 +38,20 @@ const streamPaymentVoucherPdf = (res, pv) => {
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`)
 
-  const doc = new PDFDocument({ size: 'A4', margin: 40 })
-  doc.pipe(res)
+  const doc = new PDFDocument({ size: 'A4', margins: { top: 108, bottom: 75, left: 40, right: 40 } })
+  pipeWithLetterhead(doc, res)
 
-  // Header
-  doc.fontSize(18).font('Helvetica-Bold').fillColor('#111827').text('NIRTARA', 40, 40)
-  doc.fontSize(9).font('Helvetica').fillColor('#6B7280').text('NIRTARA Company Management — Payment Voucher', 40, 62)
-
-  doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827').text('PAYMENT VOUCHER', 330, 40, { align: 'right', width: 225 })
+  // Header di bawah kop surat
+  doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827').text('PAYMENT VOUCHER', 40, 108)
   doc.fontSize(9.5).font('Helvetica').fillColor('#374151')
-    .text(`No. Voucher: ${pv.voucherNumber}`, 330, 62, { align: 'right', width: 225 })
-    .text(`Tanggal: ${formatDateId(pv.voucherDate)}`, 330, 76, { align: 'right', width: 225 })
-    .text(`Status: ${statusLabel(pv.status)}`, 330, 90, { align: 'right', width: 225 })
+    .text(`No. Voucher: ${pv.voucherNumber}`, 330, 108, { align: 'right', width: 225 })
+    .text(`Tanggal: ${formatDateId(pv.voucherDate)}`, 330, 122, { align: 'right', width: 225 })
+    .text(`Status: ${statusLabel(pv.status)}`, 330, 136, { align: 'right', width: 225 })
 
-  doc.moveTo(40, 110).lineTo(555, 110).strokeColor('#D1D5DB').stroke()
+  doc.moveTo(40, 156).lineTo(555, 156).strokeColor('#D1D5DB').stroke()
 
   // Info Penerima & Pembayaran
-  let y = 122
+  let y = 166
   doc.fontSize(9).font('Helvetica-Bold').fillColor('#6B7280').text('DIBAYARKAN KEPADA:', 40, y)
   doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827').text(pv.payeeName || '-', 40, y + 14)
   doc.fontSize(9).font('Helvetica').fillColor('#374151')
