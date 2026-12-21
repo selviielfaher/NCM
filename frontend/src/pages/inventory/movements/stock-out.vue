@@ -248,7 +248,9 @@ onMounted(async () => {
               <SerialScannerInput
                 v-model="row.serialNumbers"
                 :expected-qty="Number(row.qty) || 0"
-                label="Scan QR / Barcode Serial Number (wajib untuk barang serialized)"
+                :warehouse-id="form.warehouseId"
+                :item-id="row.itemId"
+                label="Scan QR / Barcode atau Input Manual Serial Number (wajib untuk barang serialized)"
               />
             </VCol>
           </VRow>

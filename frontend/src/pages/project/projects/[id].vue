@@ -524,9 +524,20 @@ const submitReviewWr = async () => {
 const bastDialog = ref(false)
 const bastEditId = ref(null)
 const bastForm = ref({ isFinal: true, clientRepresentativeName: '', clientRepresentativeRole: '', summary: '', punchListNotes: '', warrantyMonths: 12, supportingDocs: [] })
-const bastSupportingPool = ref({ clientPoNumber: '', clientPoUrl: null, deliveryOrders: [] })
+const bastSupportingPool = ref({ clientPoNumber: '', clientPoUrl: null, deliveryOrders: [], workReportPhotos: [] })
 const supportingDocDraft = ref({ docType: 'test_commissioning', title: '', fileUrl: '' })
 const uploadingSupportingDoc = ref(false)
+const workReportPhotoDialog = ref(false)
+const selectedWrPhotos = ref([])
+
+const PHOTO_STAGE_PRESETS = [
+  'Material On Site',
+  'Pekerjaan Instalasi',
+  'Konfigurasi',
+  'Terminasi',
+  'Test Commissioning',
+]
+
 const signDialog = ref(false)
 const signingBast = ref(null)
 const signedFileUrl = ref('')
@@ -536,6 +547,7 @@ const supportingDocTypeLabel = t => ({
   spk_po: 'Copy SPK / PO',
   delivery_order: 'Delivery Order (DO)',
   test_commissioning: 'Test & Commissioning',
+  photo_evidence: 'Dokumentasi Foto',
   other: 'Dokumen Lainnya',
 }[t] || t)
 
@@ -559,27 +571,58 @@ const attachPoolDocToBast = (docType, title, fileUrl) => {
 }
 
 const handleSupportingDocUpload = async event => {
-  const file = event.target?.files?.[0]
-  if (!file) return
+  const files = Array.from(event.target?.files || [])
+  if (!files.length) return
   uploadingSupportingDoc.value = true
+  let uploadedCount = 0
   try {
-    const res = await coreService.uploadFile(file, 'project')
-    const url = res.data?.url || ''
-    if (url) {
-      const title = supportingDocDraft.value.title.trim() || supportingDocTypeLabel(supportingDocDraft.value.docType)
-      bastForm.value.supportingDocs.push({
-        docType: supportingDocDraft.value.docType,
-        title,
-        fileUrl: url,
-      })
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i]
+      const res = await coreService.uploadFile(file, 'project')
+      const url = res.data?.url || ''
+      if (url) {
+        const baseTitle = supportingDocDraft.value.title.trim() || supportingDocTypeLabel(supportingDocDraft.value.docType)
+        const title = files.length > 1 ? `${baseTitle} (${i + 1})` : baseTitle
+        bastForm.value.supportingDocs.push({
+          docType: supportingDocDraft.value.docType,
+          title,
+          fileUrl: url,
+        })
+        uploadedCount += 1
+      }
+    }
+    if (uploadedCount > 0) {
       supportingDocDraft.value.title = ''
-      showToast('Dokumen pendukung berhasil dilampirkan')
+      showToast(`${uploadedCount} lampiran berhasil ditambahkan`)
     }
   } catch (err) {
     showToast(getErrorMessage(err, 'Gagal mengunggah dokumen pendukung'), 'error')
   } finally {
     uploadingSupportingDoc.value = false
+    if (event.target) event.target.value = ''
   }
+}
+
+const openWorkReportPhotoPicker = () => {
+  selectedWrPhotos.value = []
+  workReportPhotoDialog.value = true
+}
+
+const confirmWorkReportPhotos = () => {
+  let added = 0
+  for (const photo of selectedWrPhotos.value) {
+    if (bastForm.value.supportingDocs.some(d => d.fileUrl === photo.fileUrl))
+      continue
+    bastForm.value.supportingDocs.push({
+      docType: 'photo_evidence',
+      title: `${photo.reportNumber} — ${(photo.workSummary || 'Dokumentasi').trim()}`,
+      fileUrl: photo.fileUrl,
+    })
+    added += 1
+  }
+  workReportPhotoDialog.value = false
+  if (added > 0)
+    showToast(`${added} foto Work Report dilampirkan ke BAST`)
 }
 
 const removeSupportingDoc = idx => {
@@ -649,6 +692,18 @@ const submitBast = async () => {
     showToast(getErrorMessage(err, 'Gagal menyimpan BAST'), 'error')
   } finally {
     submitting.value = false
+  }
+}
+
+const deleteDraftBast = async b => {
+  if (!window.confirm(`Hapus draft ${b.bastNumber}?`))
+    return
+  try {
+    await projectService.deleteBast(projectId.value, b._id)
+    showToast(`Draft ${b.bastNumber} berhasil dihapus`)
+    await projectStore.fetchBast(projectId.value)
+  } catch (err) {
+    showToast(getErrorMessage(err, 'Gagal menghapus draft BAST'), 'error')
   }
 }
 
@@ -1586,10 +1641,19 @@ onMounted(loadAll)
                       v-if="b.status !== 'signed' && authStore.can('project:bast:approve')"
                       size="x-small"
                       color="success"
+                      class="me-1"
                       @click="openSignDialog(b)"
                     >
                       Upload Scan Signed
                     </VBtn>
+                    <VBtn
+                      v-if="b.status === 'draft' && authStore.can('project:bast:update')"
+                      size="x-small"
+                      color="error"
+                      variant="tonal"
+                      icon="tabler-trash"
+                      @click="deleteDraftBast(b)"
+                    />
                   </td>
                 </tr>
                 <tr v-if="!projectStore.bastList.length">
@@ -2408,7 +2472,7 @@ onMounted(loadAll)
           <div class="text-subtitle-2">Dokumen Pendukung BAST (Copy SPK/PO, DO, Test Commissioning)</div>
 
           <div
-            v-if="bastSupportingPool.clientPoUrl || bastSupportingPool.deliveryOrders?.some(d => d.signedDeliveryOrderUrl)"
+            v-if="bastSupportingPool.clientPoUrl || bastSupportingPool.deliveryOrders?.some(d => d.signedDeliveryOrderUrl) || bastSupportingPool.workReportPhotos?.length"
             class="d-flex flex-wrap gap-2"
           >
             <VBtn
@@ -2432,6 +2496,16 @@ onMounted(loadAll)
             >
               Lampirkan DO {{ doItem.movementNumber }}
             </VBtn>
+            <VBtn
+              v-if="bastSupportingPool.workReportPhotos?.length"
+              size="x-small"
+              variant="tonal"
+              color="info"
+              prepend-icon="tabler-photo-plus"
+              @click="openWorkReportPhotoPicker"
+            >
+              Ambil Foto dari Work Report ({{ bastSupportingPool.workReportPhotos.length }})
+            </VBtn>
           </div>
 
           <VRow align="center" class="mt-1">
@@ -2442,6 +2516,7 @@ onMounted(loadAll)
                 label="Jenis Dokumen"
                 :items="[
                   { title: 'Test & Commissioning', value: 'test_commissioning' },
+                  { title: 'Dokumentasi Foto Lapangan (Grid 4/Hal)', value: 'photo_evidence' },
                   { title: 'Copy SPK / PO', value: 'spk_po' },
                   { title: 'Delivery Order (DO)', value: 'delivery_order' },
                   { title: 'Dokumen Lainnya', value: 'other' },
@@ -2452,9 +2527,25 @@ onMounted(loadAll)
               <AppTextField
                 v-model="supportingDocDraft.title"
                 density="compact"
-                label="Judul Lampiran (Opsional)"
-                placeholder="Contoh: Form Test Commissioning"
+                label="Judul / Keterangan Lampiran (Opsional)"
+                placeholder="Contoh: Material On Site / Form Test Commissioning"
               />
+            </VCol>
+            <VCol v-if="supportingDocDraft.docType === 'photo_evidence'" cols="12" class="pt-0">
+              <div class="d-flex flex-wrap gap-1 align-center">
+                <span class="text-caption text-medium-emphasis me-1">Tahap:</span>
+                <VChip
+                  v-for="preset in PHOTO_STAGE_PRESETS"
+                  :key="preset"
+                  size="x-small"
+                  variant="tonal"
+                  color="info"
+                  class="cursor-pointer"
+                  @click="supportingDocDraft.title = preset"
+                >
+                  {{ preset }}
+                </VChip>
+              </div>
             </VCol>
             <VCol cols="12">
               <VAlert
@@ -2478,6 +2569,7 @@ onMounted(loadAll)
               <input
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png"
+                multiple
                 @change="handleSupportingDocUpload"
               >
               <span v-if="uploadingSupportingDoc" class="text-caption text-primary ms-2">Mengunggah...</span>
@@ -2515,6 +2607,65 @@ onMounted(loadAll)
             @click="submitBast"
           >
             Simpan Draft BAST
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <!-- Dialog Pilih Foto dari Work Report -->
+    <VDialog
+      v-model="workReportPhotoDialog"
+      max-width="720"
+    >
+      <VCard title="Pilih Foto Dokumentasi dari Work Report Proyek">
+        <VCardText>
+          <VRow>
+            <VCol
+              v-for="(photo, idx) in bastSupportingPool.workReportPhotos || []"
+              :key="idx"
+              cols="12"
+              sm="6"
+              md="4"
+            >
+              <VCard variant="outlined" class="pa-2">
+                <VCheckbox
+                  v-model="selectedWrPhotos"
+                  :value="photo"
+                  density="compact"
+                  hide-details
+                  class="mb-1"
+                >
+                  <template #label>
+                    <span class="text-caption font-weight-semibold">{{ photo.reportNumber }}</span>
+                  </template>
+                </VCheckbox>
+                <VImg
+                  :src="resolveFileUrl(photo.fileUrl)"
+                  height="120"
+                  cover
+                  class="rounded mb-1"
+                />
+                <div class="text-caption text-medium-emphasis text-truncate">
+                  {{ photo.workSummary || '-' }}
+                </div>
+              </VCard>
+            </VCol>
+          </VRow>
+        </VCardText>
+        <VCardActions class="justify-end gap-2 pa-4">
+          <VBtn
+            variant="tonal"
+            color="secondary"
+            @click="workReportPhotoDialog = false"
+          >
+            Batal
+          </VBtn>
+          <VBtn
+            color="primary"
+            :disabled="!selectedWrPhotos.length"
+            @click="confirmWorkReportPhotos"
+          >
+            Lampirkan ({{ selectedWrPhotos.length }})
           </VBtn>
         </VCardActions>
       </VCard>

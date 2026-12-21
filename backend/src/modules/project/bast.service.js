@@ -3,6 +3,7 @@ const Project = require('./project.model')
 const StockMovement = require('../inventory/stockMovement.model')
 const Quotation = require('../crm/quotation.model')
 const Lead = require('../crm/lead.model')
+const WorkReport = require('./workReport.model')
 const { assertProjectAccessible } = require('./project.service')
 const auditLogService = require('../core/auditLog.service')
 const docNumberGenerator = require('../../utils/docNumberGenerator')
@@ -157,13 +158,24 @@ const getBastForPdf = async (projectId, id, actor) => {
 
 const getBastSupportingPool = async (projectId, actor) => {
   const project = await assertProjectAccessible(projectId, actor)
-  const deliveryOrders = await StockMovement.find({
-    projectId,
-    movementType: 'out_project',
-  })
-    .select('movementNumber movementDate signedDeliveryOrderUrl receivedBy deliveredAt items')
-    .sort({ movementDate: -1 })
-    .lean()
+  const [deliveryOrders, workReports] = await Promise.all([
+    StockMovement.find({
+      projectId,
+      movementType: 'out_project',
+    })
+      .select('movementNumber movementDate signedDeliveryOrderUrl receivedBy deliveredAt items')
+      .sort({ movementDate: -1 })
+      .lean(),
+    WorkReport.find({
+      projectId,
+      isDeleted: false,
+      'attachments.0': { $exists: true },
+    })
+      .select('reportNumber reportDate workSummary attachments')
+      .sort({ reportDate: -1 })
+      .limit(50)
+      .lean(),
+  ])
 
   let clientPoNumber = project.clientPoNumber || ''
   let clientPoUrl = project.clientPoUrl || null
@@ -189,6 +201,20 @@ const getBastSupportingPool = async (projectId, actor) => {
       clientPoUrl = attachments[attachments.length - 1]
   }
 
+  const workReportPhotos = []
+  for (const wr of workReports) {
+    for (const fileUrl of (wr.attachments || [])) {
+      if (!fileUrl) continue
+      if (!/\.(png|jpe?g|webp)$/i.test(fileUrl)) continue
+      workReportPhotos.push({
+        reportNumber: wr.reportNumber,
+        reportDate: wr.reportDate,
+        workSummary: wr.workSummary || '',
+        fileUrl,
+      })
+    }
+  }
+
   return {
     clientPoNumber,
     clientPoUrl,
@@ -201,7 +227,36 @@ const getBastSupportingPool = async (projectId, actor) => {
       deliveredAt: d.deliveredAt || null,
       itemCount: d.items?.length || 0,
     })),
+    workReportPhotos,
   }
+}
+
+const deleteBast = async (projectId, id, actor, context = {}) => {
+  await assertProjectAccessible(projectId, actor)
+
+  const bast = await BastDocument.findOne({ _id: id, projectId, isDeleted: false })
+  if (!bast)
+    throw new ApiError(404, 'Dokumen BAST tidak ditemukan')
+
+  if (bast.status !== 'draft')
+    throw new ApiError(400, 'BAST yang sudah ditandatangani (signed) tidak dapat dihapus')
+
+  bast.isDeleted = true
+  bast.deletedAt = new Date()
+  await bast.save()
+
+  await auditLogService.record({
+    userId: actor.id,
+    action: 'DELETE',
+    module: 'project',
+    entityType: 'BastDocument',
+    entityId: bast._id,
+    before: { bastNumber: bast.bastNumber, status: bast.status },
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+  })
+
+  return { deleted: true, bastNumber: bast.bastNumber }
 }
 
 module.exports = {
@@ -209,6 +264,7 @@ module.exports = {
   getBastSupportingPool,
   createBast,
   updateBast,
+  deleteBast,
   signBast,
   getBastForPdf,
 }

@@ -109,6 +109,9 @@ export const projectService = {
   updateBast(projectId, id, payload) {
     return api.put(`/project/projects/${projectId}/bast/${id}`, payload).then(res => res.data)
   },
+  deleteBast(projectId, id) {
+    return api.delete(`/project/projects/${projectId}/bast/${id}`).then(res => res.data)
+  },
   signBast(projectId, id, payload) {
     return api.patch(`/project/projects/${projectId}/bast/${id}/sign`, payload).then(res => res.data)
   },

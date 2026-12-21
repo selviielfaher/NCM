@@ -22,7 +22,7 @@ const bastDocumentSchema = new mongoose.Schema(
     supportingDocs: [{
       docType: {
         type: String,
-        enum: ['spk_po', 'delivery_order', 'test_commissioning', 'other'],
+        enum: ['spk_po', 'delivery_order', 'test_commissioning', 'photo_evidence', 'other'],
         default: 'other',
       },
       title: { type: String, required: true, trim: true },

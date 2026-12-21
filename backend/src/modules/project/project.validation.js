@@ -173,7 +173,7 @@ const reviewWorkReportSchema = Joi.object({
 
 // ---- BAST ----
 const supportingDocItemSchema = Joi.object({
-  docType: Joi.string().valid('spk_po', 'delivery_order', 'test_commissioning', 'other').default('other'),
+  docType: Joi.string().valid('spk_po', 'delivery_order', 'test_commissioning', 'photo_evidence', 'other').default('other'),
   title: Joi.string().trim().min(1).max(200).required(),
   fileUrl: Joi.string().trim().min(1).max(1000).required(),
   uploadedAt: Joi.date().iso().optional(),

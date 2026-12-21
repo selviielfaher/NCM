@@ -74,6 +74,7 @@ router.get('/projects/:projectId/bast-supporting-pool', requirePermission('proje
 router.get('/projects/:projectId/bast', requirePermission('project:bast:read'), validate(projectIdParamSchema, 'params'), ctrl.listBast)
 router.post('/projects/:projectId/bast', requirePermission('project:bast:create'), validate(projectIdParamSchema, 'params'), validate(createBastSchema), ctrl.createBast)
 router.put('/projects/:projectId/bast/:id', requirePermission('project:bast:update'), validate(projectNestedParamSchema, 'params'), validate(updateBastSchema), ctrl.updateBast)
+router.delete('/projects/:projectId/bast/:id', requirePermission('project:bast:update'), validate(projectNestedParamSchema, 'params'), ctrl.deleteBast)
 router.get('/projects/:projectId/bast/:id/pdf', requirePermission('project:bast:export'), validate(projectNestedParamSchema, 'params'), ctrl.exportBastPdf)
 router.patch('/projects/:projectId/bast/:id/sign', requirePermission('project:bast:approve'), validate(projectNestedParamSchema, 'params'), validate(signBastSchema), ctrl.signBast)
 

@@ -184,6 +184,11 @@ const updateBast = asyncHandler(async (req, res) => {
   return sendSuccess(res, { message: 'Draft BAST berhasil diperbarui', data })
 })
 
+const deleteBast = asyncHandler(async (req, res) => {
+  const data = await bastService.deleteBast(req.params.projectId, req.params.id, req.user, ctx(req))
+  return sendSuccess(res, { message: 'Draft BAST berhasil dihapus', data })
+})
+
 const signBast = asyncHandler(async (req, res) => {
   const data = await bastService.signBast(req.params.projectId, req.params.id, req.body, req.user, ctx(req))
   return sendSuccess(res, { message: 'BAST berhasil ditandai signed', data })
@@ -228,6 +233,7 @@ module.exports = {
   listBast,
   createBast,
   updateBast,
+  deleteBast,
   signBast,
   exportBastPdf,
 }

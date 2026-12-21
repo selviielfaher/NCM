@@ -1,5 +1,6 @@
 <script setup>
 import { Html5Qrcode } from 'html5-qrcode'
+import inventoryService from '@/services/inventory.service'
 import { extractSerialNumber, parseMultipleSerials } from '@/utils/serialParser'
 
 const props = defineProps({
@@ -13,11 +14,11 @@ const props = defineProps({
   },
   label: {
     type: String,
-    default: 'Scan QR / Barcode Serial Number',
+    default: 'Scan QR / Barcode atau Input Manual Serial Number',
   },
   placeholder: {
     type: String,
-    default: 'Arahkan scanner USB/Bluetooth lalu Enter, atau klik tombol Kamera...',
+    default: 'Ketik manual SN (Enter / pisah koma), atau scan USB/Kamera...',
   },
   singleMode: {
     type: Boolean,
@@ -30,6 +31,14 @@ const props = defineProps({
   sku: {
     type: String,
     default: '',
+  },
+  warehouseId: {
+    type: String,
+    default: null,
+  },
+  itemId: {
+    type: String,
+    default: null,
   },
 })
 
@@ -45,6 +54,72 @@ const cameraError = ref('')
 const scannerElementId = `ncm-qr-reader-${Math.random().toString(36).slice(2, 9)}`
 let html5QrInstance = null
 let lastScanAt = 0
+
+// Manual Bulk Input Dialog
+const manualDialog = ref(false)
+const manualText = ref('')
+const parsedManualCount = computed(() => parseMultipleSerials(manualText.value).length)
+
+const openManualDialog = () => {
+  manualText.value = ''
+  manualDialog.value = true
+}
+
+const submitManualBulk = () => {
+  if (!manualText.value.trim())
+    return
+  addRawInput(manualText.value)
+  manualDialog.value = false
+}
+
+// Pick Available Stock SNs Dialog
+const stockPickerDialog = ref(false)
+const loadingStockSerials = ref(false)
+const availableSerials = ref([])
+const stockPickerSearch = ref('')
+const selectedStockSerials = ref([])
+
+const filteredAvailableSerials = computed(() => {
+  const q = stockPickerSearch.value.trim().toUpperCase()
+  if (!q)
+    return availableSerials.value
+  return availableSerials.value.filter(s => s.serialNumber?.includes(q))
+})
+
+const openStockPicker = async () => {
+  if (!props.warehouseId || !props.itemId)
+    return
+  stockPickerDialog.value = true
+  stockPickerSearch.value = ''
+  selectedStockSerials.value = [...serialList.value]
+  loadingStockSerials.value = true
+  try {
+    const res = await inventoryService.getSerials({
+      warehouseId: props.warehouseId,
+      itemId: props.itemId,
+      status: 'in_stock',
+      limit: 200,
+    })
+    availableSerials.value = res.data || []
+  } catch {
+    availableSerials.value = []
+  } finally {
+    loadingStockSerials.value = false
+  }
+}
+
+const autoPickByQty = () => {
+  const target = Number(props.expectedQty) || availableSerials.value.length
+  selectedStockSerials.value = availableSerials.value.slice(0, target).map(s => s.serialNumber)
+}
+
+const confirmStockPicker = () => {
+  const next = Array.from(new Set(selectedStockSerials.value))
+  emit('update:modelValue', next)
+  feedbackType.value = 'success'
+  feedbackMsg.value = `${next.length} SN dipilih dari stok gudang`
+  stockPickerDialog.value = false
+}
 
 const serialList = computed(() => (Array.isArray(props.modelValue) ? props.modelValue : []))
 
@@ -216,13 +291,15 @@ onBeforeUnmount(stopCamera)
       </VChip>
     </div>
 
-    <div class="d-flex gap-2 align-center">
+    <div class="d-flex flex-wrap gap-2 align-center">
       <AppTextField
         v-model="inputVal"
         :placeholder="placeholder"
         prepend-inner-icon="tabler-barcode"
         density="compact"
         hide-details
+        class="flex-grow-1"
+        style="min-width: 240px;"
         @keydown.enter.prevent="onEnterKey"
         @paste="onPaste"
       />
@@ -233,6 +310,26 @@ onBeforeUnmount(stopCamera)
         @click="onEnterKey"
       >
         Tambah
+      </VBtn>
+      <VBtn
+        v-if="!singleMode"
+        size="small"
+        color="secondary"
+        variant="tonal"
+        prepend-icon="tabler-keyboard"
+        @click="openManualDialog"
+      >
+        Input Manual
+      </VBtn>
+      <VBtn
+        v-if="!singleMode && warehouseId && itemId"
+        size="small"
+        color="info"
+        variant="tonal"
+        prepend-icon="tabler-list-check"
+        @click="openStockPicker"
+      >
+        Pilih SN Stok
       </VBtn>
       <VBtn
         size="small"
@@ -309,6 +406,120 @@ onBeforeUnmount(stopCamera)
             @click="closeCamera"
           >
             Tutup Kamera
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <!-- Dialog Input Manual / Paste Massal -->
+    <VDialog
+      v-model="manualDialog"
+      max-width="500"
+    >
+      <VCard title="Input Manual Serial Number">
+        <VCardText>
+          <AppTextarea
+            v-model="manualText"
+            label="Daftar Serial Number"
+            placeholder="Ketik atau paste beberapa SN sekaligus (pisahkan dengan Enter, koma, atau spasi)..."
+            rows="6"
+            autofocus
+          />
+          <div class="text-caption text-medium-emphasis mt-2">
+            Terdeteksi: <strong>{{ parsedManualCount }}</strong> Serial Number
+            <span v-if="expectedQty > 0"> (Target Qty: {{ expectedQty }})</span>
+          </div>
+        </VCardText>
+        <VCardActions class="justify-end gap-2 pa-4">
+          <VBtn
+            variant="tonal"
+            @click="manualDialog = false"
+          >
+            Batal
+          </VBtn>
+          <VBtn
+            color="primary"
+            :disabled="parsedManualCount === 0"
+            @click="submitManualBulk"
+          >
+            Tambahkan ({{ parsedManualCount }})
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <!-- Dialog Pilih SN dari Stok Gudang -->
+    <VDialog
+      v-model="stockPickerDialog"
+      max-width="540"
+    >
+      <VCard title="Pilih Serial Number Tersedia (In Stock)">
+        <VCardText>
+          <div class="d-flex gap-2 align-center mb-3">
+            <AppTextField
+              v-model="stockPickerSearch"
+              placeholder="Cari Serial Number..."
+              prepend-inner-icon="tabler-search"
+              density="compact"
+              hide-details
+              clearable
+            />
+            <VBtn
+              v-if="expectedQty > 0 && availableSerials.length > 0"
+              size="small"
+              variant="tonal"
+              color="primary"
+              @click="autoPickByQty"
+            >
+              Pilih {{ expectedQty }} Teratas
+            </VBtn>
+          </div>
+
+          <div
+            v-if="loadingStockSerials"
+            class="text-center py-6 text-medium-emphasis"
+          >
+            Memuat daftar SN...
+          </div>
+          <div
+            v-else-if="!filteredAvailableSerials.length"
+            class="text-center py-6 text-medium-emphasis"
+          >
+            Tidak ada Serial Number berstatus In Stock untuk item &amp; gudang ini.
+          </div>
+          <div
+            v-else
+            style="max-height: 300px; overflow-y: auto;"
+            class="border rounded pa-2"
+          >
+            <VCheckbox
+              v-for="s in filteredAvailableSerials"
+              :key="s._id"
+              v-model="selectedStockSerials"
+              :value="s.serialNumber"
+              :label="s.serialNumber"
+              density="compact"
+              hide-details
+            />
+          </div>
+
+          <div class="text-caption text-medium-emphasis mt-2">
+            Dipilih: <strong>{{ selectedStockSerials.length }}</strong>
+            <span v-if="expectedQty > 0"> / {{ expectedQty }} SN</span>
+          </div>
+        </VCardText>
+        <VCardActions class="justify-end gap-2 pa-4">
+          <VBtn
+            variant="tonal"
+            @click="stockPickerDialog = false"
+          >
+            Batal
+          </VBtn>
+          <VBtn
+            color="primary"
+            @click="confirmStockPicker"
+          >
+            Gunakan SN Terpilih ({{ selectedStockSerials.length }})
           </VBtn>
         </VCardActions>
       </VCard>
