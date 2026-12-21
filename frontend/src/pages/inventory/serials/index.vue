@@ -27,6 +27,7 @@ const snackbar = ref({ show: false, color: 'success', text: '' })
 const STATUS_OPTIONS = [
   { title: 'In Stock', value: 'in_stock' },
   { title: 'Issued to Project', value: 'issued_to_project' },
+  { title: 'Issued Non-Proyek', value: 'issued_non_project' },
   { title: 'Defective', value: 'defective' },
   { title: 'RMA in Progress', value: 'rma_in_progress' },
   { title: 'Replaced', value: 'replaced' },

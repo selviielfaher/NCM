@@ -18,11 +18,36 @@ const projectStore = useProjectStore()
 const submitting = ref(false)
 const snackbar = ref({ show: false, color: 'success', text: '' })
 
+const OUT_MODES = [
+  { title: 'Pengeluaran ke Proyek (BoQ)', value: 'project' },
+  { title: 'Stock Out Non-Proyek (Internal / Sample / Garansi)', value: 'non_project' },
+]
+
+const NON_PROJECT_PURPOSES = [
+  { title: 'Pemakaian Internal / Operasional Kantor', value: 'internal' },
+  { title: 'Demo / Sample / Promosi Klien', value: 'sample_demo' },
+  { title: 'Penggantian Garansi / RMA', value: 'warranty_replacement' },
+  { title: 'Penjualan Putus (Direct Sales)', value: 'direct_sale' },
+  { title: 'Keperluan Lainnya', value: 'other' },
+]
+
 const form = ref({
+  outMode: 'project',
   warehouseId: null,
   projectId: null,
+  outPurpose: 'internal',
+  recipientName: '',
   notes: '',
   items: [{ itemId: null, boqId: null, qty: 1, serialNumbers: [] }],
+})
+
+const isProjectMode = computed(() => form.value.outMode === 'project')
+
+watch(() => form.value.outMode, mode => {
+  if (mode === 'non_project') {
+    form.value.projectId = null
+    form.value.items.forEach(r => { r.boqId = null })
+  }
 })
 
 watch(() => form.value.projectId, async projectId => {
@@ -47,12 +72,15 @@ const submitForm = async () => {
   submitting.value = true
   try {
     const payload = {
+      outMode: form.value.outMode,
       warehouseId: form.value.warehouseId,
-      projectId: form.value.projectId,
+      projectId: isProjectMode.value ? form.value.projectId : null,
+      outPurpose: isProjectMode.value ? null : form.value.outPurpose,
+      recipientName: isProjectMode.value ? '' : form.value.recipientName,
       notes: form.value.notes,
       items: form.value.items.map(r => ({
         itemId: r.itemId,
-        boqId: r.boqId || null,
+        boqId: isProjectMode.value ? (r.boqId || null) : null,
         qty: Number(r.qty),
         serialNumbers: r.serialNumbers || [],
       })),
@@ -87,12 +115,22 @@ onMounted(async () => {
       </VBtn>
     </div>
 
-    <VCard title="Pengeluaran Barang ke Proyek (Stock Out / DO)">
+    <VCard title="Pengeluaran Barang (Stock Out / DO)">
       <VCardText>
         <VRow class="mb-4">
           <VCol
             cols="12"
-            md="6"
+            md="4"
+          >
+            <AppSelect
+              v-model="form.outMode"
+              :items="OUT_MODES"
+              label="Jenis Pengeluaran"
+            />
+          </VCol>
+          <VCol
+            cols="12"
+            md="4"
           >
             <AppSelect
               v-model="form.warehouseId"
@@ -101,13 +139,36 @@ onMounted(async () => {
             />
           </VCol>
           <VCol
+            v-if="isProjectMode"
             cols="12"
-            md="6"
+            md="4"
           >
             <AppSelect
               v-model="form.projectId"
               :items="projectStore.projects.map(p => ({ title: `${p.projectNumber} — ${p.name}`, value: p._id }))"
               label="Proyek Tujuan"
+            />
+          </VCol>
+          <VCol
+            v-else
+            cols="12"
+            md="4"
+          >
+            <AppSelect
+              v-model="form.outPurpose"
+              :items="NON_PROJECT_PURPOSES"
+              label="Keperluan Non-Proyek *"
+            />
+          </VCol>
+          <VCol
+            v-if="!isProjectMode"
+            cols="12"
+            md="6"
+          >
+            <AppTextField
+              v-model="form.recipientName"
+              label="Penerima / Divisi / Klien (Opsional)"
+              placeholder="Contoh: Divisi IT, PT Maju Jaya (Demo)"
             />
           </VCol>
         </VRow>
@@ -134,6 +195,7 @@ onMounted(async () => {
         >
           <VRow dense>
             <VCol
+              v-if="isProjectMode"
               cols="12"
               md="4"
             >
@@ -147,7 +209,7 @@ onMounted(async () => {
             </VCol>
             <VCol
               cols="12"
-              md="5"
+              :md="isProjectMode ? 5 : 9"
             >
               <AppAutocomplete
                 v-model="row.itemId"
@@ -194,7 +256,8 @@ onMounted(async () => {
 
         <AppTextField
           v-model="form.notes"
-          label="Catatan Pengiriman"
+          :label="isProjectMode ? 'Catatan Pengiriman' : 'Catatan / Keterangan Pengeluaran Non-Proyek (Wajib)'"
+          :placeholder="isProjectMode ? '' : 'Jelaskan keperluan pengeluaran barang (min. 3 karakter)...'"
           class="mb-4"
         />
 
@@ -203,7 +266,7 @@ onMounted(async () => {
           :loading="submitting"
           @click="submitForm"
         >
-          Proses Stock Out &amp; Sinkronkan BoQ
+          {{ isProjectMode ? 'Proses Stock Out & Sinkronkan BoQ' : 'Proses Stock Out Non-Proyek' }}
         </VBtn>
       </VCardText>
     </VCard>

@@ -97,9 +97,29 @@ const grnSchema = Joi.object({
 
 const stockOutSchema = Joi.object({
   warehouseId: objectId.required(),
-  projectId: objectId.required(),
+  outMode: Joi.string().valid('project', 'non_project').default('project'),
+  projectId: Joi.when('outMode', {
+    is: 'project',
+    then: objectId.required(),
+    otherwise: objectId.allow(null, '').optional(),
+  }),
+  outPurpose: Joi.when('outMode', {
+    is: 'non_project',
+    then: Joi.string().valid('internal', 'sample_demo', 'warranty_replacement', 'direct_sale', 'other').required().messages({
+      'any.required': 'Keperluan pengeluaran non-proyek wajib dipilih',
+    }),
+    otherwise: Joi.string().allow(null, '').optional(),
+  }),
+  recipientName: Joi.string().trim().max(200).allow('', null).default(''),
   movementDate: Joi.date().iso().optional(),
-  notes: Joi.string().trim().max(1000).allow('', null).default(''),
+  notes: Joi.when('outMode', {
+    is: 'non_project',
+    then: Joi.string().trim().min(3).max(1000).required().messages({
+      'any.required': 'Catatan / keterangan pengeluaran non-proyek wajib diisi',
+      'string.min': 'Catatan pengeluaran non-proyek minimal 3 karakter',
+    }),
+    otherwise: Joi.string().trim().max(1000).allow('', null).default(''),
+  }),
   items: Joi.array().items(Joi.object({
     itemId: objectId.required(),
     boqId: objectId.allow(null, '').optional(),

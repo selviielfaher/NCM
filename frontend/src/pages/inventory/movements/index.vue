@@ -49,6 +49,7 @@ const showToast = (text, color = 'success') => {
 const MOVEMENT_TYPES = [
   { title: 'GRN Masuk (PO)', value: 'in_po' },
   { title: 'Stock Out Proyek', value: 'out_project' },
+  { title: 'Stock Out Non-Proyek', value: 'out_non_project' },
   { title: 'Retur Kondisi Baik', value: 'return_project_good' },
   { title: 'Retur Rusak / DOA', value: 'return_project_defective' },
   { title: 'Transfer Antar Gudang', value: 'transfer' },
@@ -57,7 +58,8 @@ const MOVEMENT_TYPES = [
 
 const TYPE_META = {
   in_po: { label: 'GRN Masuk', color: 'success', icon: 'tabler-package-import' },
-  out_project: { label: 'Stock Out', color: 'primary', icon: 'tabler-package-export' },
+  out_project: { label: 'Stock Out Proyek', color: 'primary', icon: 'tabler-package-export' },
+  out_non_project: { label: 'Stock Out Non-Proyek', color: 'warning', icon: 'tabler-package-export' },
   return_project_good: { label: 'Retur Baik', color: 'info', icon: 'tabler-arrow-back-up' },
   return_project_defective: { label: 'Retur Rusak', color: 'error', icon: 'tabler-alert-triangle' },
   transfer: { label: 'Transfer', color: 'warning', icon: 'tabler-arrows-left-right' },
@@ -106,8 +108,8 @@ const kpiStats = computed(() => {
       color: 'success',
     },
     {
-      title: 'Stock Out Proyek',
-      value: list.filter(m => m.movementType === 'out_project').length,
+      title: 'Stock Out (DO)',
+      value: list.filter(m => ['out_project', 'out_non_project'].includes(m.movementType)).length,
       icon: 'tabler-package-export',
       color: 'info',
     },
@@ -319,7 +321,7 @@ onMounted(loadMovements)
             prepend-icon="tabler-package-export"
             to="/inventory/movements/stock-out"
           >
-            Stock Out Proyek
+            Stock Out / DO
           </VBtn>
 
           <VMenu v-if="authStore.can('inventory:movement:create') || authStore.can('inventory:movement:adjust')">
@@ -446,6 +448,12 @@ onMounted(loadMovements)
               SJ/Inv: {{ item.supplierInvoiceNumber }}
             </div>
           </div>
+          <div v-else-if="item.movementType === 'out_non_project'">
+            <span class="font-weight-medium">{{ item.recipientName || 'Non-Proyek' }}</span>
+            <div class="text-caption text-medium-emphasis">
+              {{ item.notes || '-' }}
+            </div>
+          </div>
           <span v-else class="text-body-2">{{ item.notes || '-' }}</span>
         </template>
 
@@ -463,7 +471,7 @@ onMounted(loadMovements)
         </template>
 
         <template #item.signedDo="{ item }">
-          <template v-if="item.movementType === 'out_project'">
+          <template v-if="['out_project', 'out_non_project'].includes(item.movementType)">
             <div class="d-flex align-center gap-1">
               <VBtn
                 v-if="item.signedDeliveryOrderUrl"

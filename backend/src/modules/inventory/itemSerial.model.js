@@ -7,6 +7,7 @@ const serialHistorySchema = new mongoose.Schema(
       enum: [
         'grn_in',
         'stock_out_project',
+        'stock_out_non_project',
         'return_good',
         'return_defective',
         'rma_sent',
@@ -36,7 +37,7 @@ const itemSerialSchema = new mongoose.Schema(
     currentProjectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null, index: true },
     status: {
       type: String,
-      enum: ['in_stock', 'issued_to_project', 'returned_good', 'defective', 'rma_in_progress', 'replaced', 'scrapped'],
+      enum: ['in_stock', 'issued_to_project', 'issued_non_project', 'returned_good', 'defective', 'rma_in_progress', 'replaced', 'scrapped'],
       default: 'in_stock',
       index: true,
     },

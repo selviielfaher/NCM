@@ -1,8 +1,7 @@
 <script setup>
 import { VForm } from 'vuetify/components/VForm'
 import { useGenerateImageVariant } from '@core/composable/useGenerateImageVariant'
-import ncmLogin3dDark from '@images/pages/ncm-login-3d-dark.jpg'
-import ncmLogin3dLight from '@images/pages/ncm-login-3d-light.jpg'
+import ncmLoginIsometric from '@images/pages/ncm-login-isometric.png'
 import authV2MaskDark from '@images/pages/misc-mask-dark.png'
 import authV2MaskLight from '@images/pages/misc-mask-light.png'
 import { VNodeRenderer } from '@layouts/components/VNodeRenderer'
@@ -17,13 +16,7 @@ definePage({
   },
 })
 
-const authThemeImg = useGenerateImageVariant(
-  ncmLogin3dLight,
-  ncmLogin3dDark,
-  ncmLogin3dLight,
-  ncmLogin3dDark,
-  true,
-)
+const authThemeImg = computed(() => ncmLoginIsometric)
 const authThemeMask = useGenerateImageVariant(authV2MaskLight, authV2MaskDark)
 
 const route = useRoute()
@@ -86,11 +79,14 @@ const onSubmit = () => {
           class="d-flex align-center justify-center w-100 h-100 overflow-hidden"
           style="padding-inline: 2rem;"
         >
-          <VImg
-            max-width="860"
-            :src="authThemeImg"
-            class="auth-illustration ncm-login-3d-img mt-8 mb-2"
-          />
+          <div class="ncm-iso-stage position-relative d-flex align-center justify-center">
+            <div class="ncm-iso-glow" />
+            <VImg
+              max-width="820"
+              :src="authThemeImg"
+              class="auth-illustration ncm-login-3d-img mt-8 mb-2"
+            />
+          </div>
         </div>
 
         <img
@@ -183,9 +179,55 @@ const onSubmit = () => {
 <style lang="scss">
 @use "@core/scss/template/pages/page-auth";
 
+.ncm-iso-stage {
+  width: 100%;
+  max-width: 820px;
+}
+
+.ncm-iso-glow {
+  position: absolute;
+  inset: 18% 15% 10%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(115, 103, 240, 0.22) 0%, rgba(0, 207, 232, 0.12) 45%, transparent 72%);
+  filter: blur(28px);
+  pointer-events: none;
+  animation: ncmIsoGlowPulse 6s ease-in-out infinite;
+}
+
 .ncm-login-3d-img {
-  transform: scale(1.12);
-  mask-image: radial-gradient(ellipse 68% 66% at 50% 52%, #000 50%, transparent 90%);
-  -webkit-mask-image: radial-gradient(ellipse 68% 66% at 50% 52%, #000 50%, transparent 90%);
+  position: relative;
+  z-index: 1;
+  will-change: transform, filter;
+  filter: drop-shadow(0 18px 28px rgba(15, 23, 42, 0.18));
+  animation: ncmIsoFloat 6s ease-in-out infinite;
+}
+
+@keyframes ncmIsoFloat {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 18px 28px rgba(15, 23, 42, 0.18));
+  }
+  50% {
+    transform: translateY(-12px) scale(1.012);
+    filter: drop-shadow(0 28px 36px rgba(15, 23, 42, 0.26));
+  }
+}
+
+@keyframes ncmIsoGlowPulse {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ncm-login-3d-img,
+  .ncm-iso-glow {
+    animation: none;
+  }
 }
 </style>

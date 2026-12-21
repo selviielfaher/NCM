@@ -206,10 +206,20 @@ const processGrn = async (payload, actor, context = {}) => {
   return sanitizeMovement(doc, canReadCost(actor))
 }
 
+const OUT_PURPOSE_LABELS = {
+  internal: 'Pemakaian Internal / Operasional',
+  sample_demo: 'Demo / Sample / Promosi Klien',
+  warranty_replacement: 'Penggantian Garansi / RMA',
+  direct_sale: 'Penjualan Putus (Non-Proyek)',
+  other: 'Keperluan Lainnya',
+}
+
 const processStockOut = async (payload, actor, context = {}) => {
+  const isProjectOut = (payload.outMode || 'project') === 'project'
   const movementId = await runInTransaction(async session => {
     const opts = session ? { session } : {}
-    await assertProjectHasRab(payload.projectId, 'material', session)
+    if (isProjectOut)
+      await assertProjectHasRab(payload.projectId, 'material', session)
     const movementNumber = await docNumberGenerator.generate('DO', 'inventory', { session })
     const movementItems = []
 
@@ -247,20 +257,22 @@ const processStockOut = async (payload, actor, context = {}) => {
           throw new ApiError(400, 'Satu atau lebih Serial Number tidak tersedia (in_stock) di gudang ini')
 
         for (const sDoc of serialDocs) {
-          sDoc.status = 'issued_to_project'
-          sDoc.currentProjectId = payload.projectId
+          sDoc.status = isProjectOut ? 'issued_to_project' : 'issued_non_project'
+          sDoc.currentProjectId = isProjectOut ? payload.projectId : null
           if (!sDoc.warrantyEndDate) {
             const wEnd = new Date()
             wEnd.setMonth(wEnd.getMonth() + (itemDoc.defaultWarrantyMonths || 12))
             sDoc.warrantyEndDate = wEnd
           }
           sDoc.history.push({
-            eventType: 'stock_out_project',
+            eventType: isProjectOut ? 'stock_out_project' : 'stock_out_non_project',
             eventDate: new Date(),
             referenceNumber: movementNumber,
-            projectId: payload.projectId,
+            projectId: isProjectOut ? payload.projectId : null,
             warehouseId: payload.warehouseId,
-            notes: payload.notes || 'Pengeluaran barang ke proyek',
+            notes: payload.notes || (isProjectOut
+              ? 'Pengeluaran barang ke proyek'
+              : `Pengeluaran Non-Proyek (${OUT_PURPOSE_LABELS[payload.outPurpose] || 'Lainnya'})`),
             performedBy: actor.id,
           })
           await sDoc.save(opts)
@@ -272,7 +284,7 @@ const processStockOut = async (payload, actor, context = {}) => {
       await balance.save(opts)
 
       // Sinkronisasi issuedQty pada BoQ Proyek (Fase 2)
-      if (line.boqId) {
+      if (isProjectOut && line.boqId) {
         await ProjectBoq.updateOne(
           { _id: line.boqId, projectId: payload.projectId, isDeleted: false },
           { $inc: { issuedQty: line.qty } },
@@ -283,7 +295,7 @@ const processStockOut = async (payload, actor, context = {}) => {
       const unitCost = Number(itemDoc.averageCost) || 0
       movementItems.push({
         itemId: itemDoc._id,
-        boqId: line.boqId || null,
+        boqId: isProjectOut ? (line.boqId || null) : null,
         qty: line.qty,
         unitCost,
         totalCost: Math.round(line.qty * unitCost),
@@ -295,10 +307,12 @@ const processStockOut = async (payload, actor, context = {}) => {
       [
         {
           movementNumber,
-          movementType: 'out_project',
+          movementType: isProjectOut ? 'out_project' : 'out_non_project',
           movementDate: payload.movementDate ? new Date(payload.movementDate) : new Date(),
           warehouseId: payload.warehouseId,
-          projectId: payload.projectId,
+          projectId: isProjectOut ? payload.projectId : null,
+          outPurpose: isProjectOut ? null : (payload.outPurpose || 'other'),
+          recipientName: isProjectOut ? '' : (payload.recipientName || ''),
           items: movementItems,
           notes: payload.notes || '',
           createdBy: actor.id,
@@ -307,22 +321,26 @@ const processStockOut = async (payload, actor, context = {}) => {
       opts,
     )
 
-    // Auto-posting Jurnal HPP Material Proyek (Fase 4 integrasi)
+    // Auto-posting Jurnal HPP / Beban Pengeluaran Barang (Fase 4 integrasi)
     const totalHpp = movementItems.reduce((sum, i) => sum + (Number(i.totalCost) || 0), 0)
     if (totalHpp > 0) {
-      const [hppAcc, invAcc] = await Promise.all([
-        ChartOfAccount.findOne({ code: '5101', isDeleted: false }, null, opts).lean(),
+      const debitCoaCode = isProjectOut ? '5101' : '6103'
+      const [debitAcc, invAcc] = await Promise.all([
+        ChartOfAccount.findOne({ code: debitCoaCode, isDeleted: false }, null, opts).lean(),
         ChartOfAccount.findOne({ code: '1201', isDeleted: false }, null, opts).lean(),
       ])
-      if (hppAcc && invAcc) {
+      if (debitAcc && invAcc) {
+        const purposeLabel = OUT_PURPOSE_LABELS[payload.outPurpose] || 'Non-Proyek'
         await coaJournalService.postJournalEntry({
           entryDate: payload.movementDate || new Date(),
-          referenceType: 'inventory_hpp',
+          referenceType: isProjectOut ? 'inventory_hpp' : 'expense',
           referenceId: created._id,
-          projectId: payload.projectId,
-          description: `HPP Material Proyek (${movementNumber})`,
+          projectId: isProjectOut ? payload.projectId : null,
+          description: isProjectOut
+            ? `HPP Material Proyek (${movementNumber})`
+            : `Pengeluaran Barang ${purposeLabel} (${movementNumber})`,
           lines: [
-            { accountId: hppAcc._id, debit: totalHpp, credit: 0, memo: movementNumber },
+            { accountId: debitAcc._id, debit: totalHpp, credit: 0, memo: movementNumber },
             { accountId: invAcc._id, debit: 0, credit: totalHpp, memo: movementNumber },
           ],
           createdBy: actor.id,
@@ -340,7 +358,11 @@ const processStockOut = async (payload, actor, context = {}) => {
     module: 'inventory',
     entityType: 'StockMovementOut',
     entityId: movementId,
-    after: { projectId: payload.projectId },
+    after: {
+      outMode: isProjectOut ? 'project' : 'non_project',
+      projectId: isProjectOut ? payload.projectId : null,
+      outPurpose: isProjectOut ? null : payload.outPurpose,
+    },
     ipAddress: context.ipAddress,
     userAgent: context.userAgent,
   })
@@ -717,8 +739,8 @@ const uploadSignedDeliveryOrder = async (id, { signedDeliveryOrderUrl, receivedB
   const movement = await StockMovement.findById(id)
   if (!movement)
     throw new ApiError(404, 'Transaksi mutasi stok tidak ditemukan')
-  if (movement.movementType !== 'out_project')
-    throw new ApiError(400, 'Upload DO bertanda tangan hanya berlaku untuk mutasi Pengeluaran Proyek (out_project)')
+  if (!['out_project', 'out_non_project'].includes(movement.movementType))
+    throw new ApiError(400, 'Upload DO bertanda tangan hanya berlaku untuk mutasi Pengeluaran Barang (Stock Out)')
 
   movement.signedDeliveryOrderUrl = signedDeliveryOrderUrl
   movement.receivedBy = receivedBy
